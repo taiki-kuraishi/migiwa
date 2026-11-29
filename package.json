@@ -19,7 +19,7 @@
       "drizzle-orm": "0.45.2",
       "hono": "4.13.16",
       "msw": "3.0.3",
-      "oxfmt": "0.72.0",
+      "oxfmt": "0.80.0",
       "oxlint": "1.87.0",
       "typescript": "7.0.2",
       "vite-plus": "1.3.0",
