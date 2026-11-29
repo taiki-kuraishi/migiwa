@@ -29,7 +29,7 @@
   },
   "type": "module",
   "devDependencies": {
-    "knip": "6.41.0",
+    "knip": "6.49.0",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "7.0.2004",
