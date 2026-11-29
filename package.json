@@ -9,7 +9,7 @@
     "catalog": {
       "@cloudflare/vitest-plugin": "1.10.1",
       "@discordjs/rest": "2.6.3",
-      "@libsql/client": "0.17.4",
+      "@libsql/client": "0.18.0",
       "@msw/cloudflare": "0.2.0",
       "@types/bun": "1.4.3",
       "@types/node": "26.6.5",
