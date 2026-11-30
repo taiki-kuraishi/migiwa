@@ -10,7 +10,12 @@ import { EventStreamClient } from "../client/event-stream-client";
 import { GatewaySocketClient } from "../client/gateway-socket-client";
 import { GatewayStateRepository } from "../repository/gateway-state-repository";
 import { PrepareGatewayUseCase } from "../use-case/prepare-gateway-use-case";
-import { abnormalCloseCode, helloTimeout, resumableCloseCode } from "./constants";
+import {
+  abnormalCloseCode,
+  helloTimeout,
+  resumableCloseCode,
+  slowSendThreshold,
+} from "./constants";
 
 /**
  * Discord Gateway に常時繋ぎ、受けた dispatch を Basin の stream に送る。GatewayClient に socket と
@@ -368,7 +373,8 @@ export class BotObject extends DurableObject {
   /**
    * Dispatch を stream に送る。
    * 1. READY か RESUMED なら接続済みにする
-   * 2. Record を送る。送れなければログに残すだけで、送り直さない
+   * 2. Record を送る。slowSendThreshold を過ぎても結果が出なければ、遅いことをログに残して待ち続ける
+   * 3. 送れなければログに残すだけで、送り直さない
    */
   private async dispatch(args: {
     event: Extract<GatewayOutput, { type: "dispatch" }>["event"];
@@ -385,9 +391,19 @@ export class BotObject extends DurableObject {
       console.log({ message: "Gateway connected", type: event.type, sequence: event.sequence });
     }
 
-    // Step 2: Record を送る。送れなければログに残すだけで、送り直さない
+    // Step 2: Record を送る。slowSendThreshold を過ぎても結果が出なければ、遅いことをログに残して待ち続ける
+    const slow = setTimeout(() => {
+      console.warn({
+        message: "Recording a dispatch is slow",
+        type: event.type,
+        sequence: event.sequence,
+        waitedMs: slowSendThreshold,
+      });
+    }, slowSendThreshold);
     const sent = await this.events.send(args);
+    clearTimeout(slow);
 
+    // Step 3: 送れなければログに残すだけで、送り直さない
     if (sent.isErr()) {
       console.error({
         message: "Failed to record a dispatch",

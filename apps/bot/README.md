@@ -10,9 +10,9 @@ that carries the stream's required columns to the Basin stream `migiwa_events_v1
   reconnects on the Durable Object alarm, persisting `GatewayState`), sending each dispatch as one
   record, and `GET /health`.
 - Does not implement: the Gateway protocol (`@migiwa/gateway`), retrying or buffering records,
-  aggregation, or any query API. A send the stream rejects is logged. A send still pending after
-  10 s is logged and no longer awaited, but it is not cancelled, so its outcome is unknown and the
-  record may still land. Heartbeats and reconnects never wait on a send.
+  aggregation, or any query API. A send the stream rejects is logged as an error. A send still
+  pending after 10 s is logged as a warning and kept awaited, since the stream may still accept it.
+  Heartbeats and reconnects never wait on a send.
 
 ## Interface
 

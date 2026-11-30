@@ -5,5 +5,3 @@ export const userIdPaths = [
   ["author", "id"],
   ["member", "user", "id"],
 ];
-
-export const sendTimeout = 10_000;

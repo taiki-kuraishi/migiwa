@@ -2,7 +2,7 @@ import { Result } from "better-result";
 
 import type { DispatchEvent } from "./types";
 
-import { sendTimeout, userIdPaths } from "./constants";
+import { userIdPaths } from "./constants";
 import { EventRecordInvalidError, EventSendError } from "./errors";
 
 /**
@@ -21,7 +21,7 @@ export class EventStreamClient {
   /**
    * Dispatch を 1 行の record にして stream に送る。
    * 1. 必須の列が欠けていれば送らずに EventRecordInvalidError を返す
-   * 2. Record を作って stream に送る。失敗するか sendTimeout を過ぎれば EventSendError を返す
+   * 2. Record を作って stream に送る。stream が拒めば EventSendError を返す
    */
   public async send(args: { receivedAt: number; event: DispatchEvent }) {
     return Result.gen(async function* () {
@@ -38,25 +38,15 @@ export class EventStreamClient {
         );
       }
 
-      // Step 2: Record を作って stream に送る。失敗するか sendTimeout を過ぎれば EventSendError を返す
-      // 上限を過ぎたら結果を待つのをやめてログに残すだけで、stream.send は取り消せない。送信は遅れて
-      // 成功しうるので、ここで失敗とした record も Basin に入っていることがある。
+      // Step 2: Record を作って stream に送る。stream が拒めば EventSendError を返す
+      // 結果が出るまで待つ。遅い送信も後で受け付けられることがあり、待つのをやめると入ったかが分からなくなる。
       yield* await Result.tryPromise({
-        try: async () => Promise.race([this.stream.send([this.toRecord(args)]), this.timeout()]),
+        try: async () => this.stream.send([this.toRecord(args)]),
         catch: (cause) =>
           new EventSendError({ cause, message: `Failed to send dispatch ${args.event.type}` }),
       });
       return Result.ok(undefined);
     }, this);
-  }
-
-  /**
-   * 送信を待つ上限の sendTimeout が過ぎたら reject する。
-   */
-  // 必ず throw するので never を書く。導出に任せると void になり、race の結果に混ざる。
-  private async timeout(): Promise<never> {
-    await scheduler.wait(sendTimeout);
-    throw new Error(`The stream did not accept the record within ${sendTimeout} ms`);
   }
 
   /**
