@@ -13,7 +13,14 @@ pre-commit:
     type-check:
       run: bunx vp run -r type-check
     test:
-      run: bunx vp run -r test
+      # 印を付けた package（各 vite.config.ts）は、Vitest の --since-last-run で前回から影響を受けたテストだけを流す。
+      # 依存と TS・tool の設定は Vitest の記録に入らないので、commit がそれを変えるときは絞らない。
+      run: >-
+        if git diff --cached --name-only |
+        grep -qE '(^|/)(package\.json|tsconfig[^/]*\.json)$|^(bun\.lock|bunfig\.toml|mise\.toml|mise\.lock)$';
+        then bunx vp run -r test;
+        else TEST_AFFECTED_ARGS=--since-last-run bunx vp run -r test;
+        fi
     knip:
       run: bunx vp run knip
     cf-typegen:
