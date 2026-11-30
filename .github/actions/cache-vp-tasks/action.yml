@@ -1,13 +1,39 @@
 name: Cache Vite Task results
-description: Restore vp run's task cache, saving a fresh entry when the job succeeds. Call after dependencies are installed.
+description: Restore vp run's task cache and Vitest's --since-last-run records, saving a fresh entry when the job succeeds. Call after dependencies are installed.
 
 runs:
   using: composite
   steps:
-    # 実行ごとの key は hit しないので、post step は必ず保存する。restore-keys が直近の entry を拾い、
-    # どこまでがまだ有効かは Vite Task が task ごとに判断する。
+    # 実行ごとの key は hit しないので、post step は必ず保存する（post step は job が成功したときだけ走るので、落ちた
+    # テストの記録は残らない）。restore-keys が直近の entry を拾い、どこまでがまだ有効かは Vite Task が task ごとに判断する。
+    # Vitest の記録と、記録を取った tree は組でないと変更を判定できないので、同じ entry に入れる。
     - uses: actions/cache@v6
       with:
-        path: node_modules/.vite/task-cache
+        path: |
+          node_modules/.vite/task-cache
+          node_modules/.vite/vitest-tree.txt
+          */*/node_modules/.vite/vitest
         key: vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: vite-task-${{ runner.os }}-${{ runner.arch }}-
+    # --since-last-run は mtime で変更を判定するが、checkout は全ファイルの mtime を新しくするので、記録と組で保存した
+    # tree と blob が違うファイルだけ今の時刻にする。依存と TS・tool の設定は Vitest の記録に入らないので、それが変わった
+    # （消えたものも含む）run では全件流す。list は lefthook.yml の test と同じにする。
+    - shell: bash
+      run: |
+        tree=node_modules/.vite/vitest-tree.txt
+        git -c core.quotePath=false ls-files -s | sort > "$RUNNER_TEMP/vitest-tree.txt"
+        if [ ! -f "$tree" ]; then
+          echo "No tree of Vitest's records; every test runs."
+        else
+          sort "$tree" | comm -23 "$RUNNER_TEMP/vitest-tree.txt" - | cut -f2- > "$RUNNER_TEMP/vitest-changed.txt"
+          sort "$tree" | comm -13 "$RUNNER_TEMP/vitest-tree.txt" - | cut -f2- > "$RUNNER_TEMP/vitest-removed.txt"
+          if grep -hE '(^|/)(package\.json|tsconfig[^/]*\.json)$|^(bun\.lock|bunfig\.toml|mise\.toml|mise\.lock)$' "$RUNNER_TEMP/vitest-changed.txt" "$RUNNER_TEMP/vitest-removed.txt"; then
+            echo "Dependencies or TS/tool config changed since the records (above); every test runs."
+          else
+            git ls-files -z | xargs -0 touch -h -d @946684800
+            tr '\n' '\0' < "$RUNNER_TEMP/vitest-changed.txt" | xargs -0 -r touch -h
+            echo "$(wc -l < "$RUNNER_TEMP/vitest-changed.txt") files changed since the records."
+          fi
+        fi
+        mkdir -p "$(dirname "$tree")"
+        cp "$RUNNER_TEMP/vitest-tree.txt" "$tree"

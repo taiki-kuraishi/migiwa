@@ -67,7 +67,10 @@ jobs:
           git diff --exit-code -- packages/db/drizzle
           test -z "$(git ls-files --others --exclude-standard -- packages/db/drizzle)"
       - run: bunx vp run -r type-check
+      # 印を付けた package（各 vite.config.ts）は、cache-vp-tasks が戻した記録から影響を受けたテストだけを流す。
       - run: bunx vp run -r test
+        env:
+          TEST_AFFECTED_ARGS: --since-last-run
 
   # knip が使う oxc-parser は数 GB の ArrayBuffer を先に確保し、ubuntu-slim の memory では
   # 確保できない（"RangeError: Array buffer allocation failed"）。
