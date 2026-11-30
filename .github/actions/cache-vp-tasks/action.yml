@@ -5,9 +5,12 @@ runs:
   using: composite
   steps:
     # 実行ごとの key は hit しないので、post step は必ず保存する。restore-keys が直近の entry を拾い、
-    # どこまでがまだ有効かは Vite Task が task ごとに判断する。
+    # どこまでがまだ有効かは Vite Task が task ごとに判断する。Vitest は transform の結果を node_modules/.vitest-cache に
+    # 書き、Vite Task はその有無も test の入力として見るので、一緒に戻さないと Vitest で走る test が毎回 cache miss する。
     - uses: actions/cache@v6
       with:
-        path: node_modules/.vite/task-cache
+        path: |
+          node_modules/.vite/task-cache
+          node_modules/.vitest-cache
         key: vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: vite-task-${{ runner.os }}-${{ runner.arch }}-
