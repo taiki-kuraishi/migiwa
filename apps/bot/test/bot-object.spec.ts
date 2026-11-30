@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import type { BotObject } from "../src/bot-object";
 
+import { sendTimeout } from "../src/client/event-stream-client/constants";
 import { GatewayStateRepository } from "../src/repository/gateway-state-repository";
 import { gatewayHost, mockDiscord, resumeHost } from "./mock-discord";
 import { network } from "./network";
@@ -182,6 +183,43 @@ describe("dispatch の記録", () => {
         error: expect.objectContaining({ _tag: "EventSendError" }),
       }),
     );
+  });
+
+  test("10 秒を過ぎてから stream が受け付けた dispatch は、遅いことだけを warn に出す", async () => {
+    // Arrange
+    const logged: unknown[] = [];
+    vi.spyOn(console, "warn").mockImplementation((entry) => logged.push(entry));
+    vi.spyOn(console, "error").mockImplementation((entry) => logged.push(entry));
+    const sent = vi.spyOn(env.EVENTS, "send").mockResolvedValue(undefined);
+    const connected = await connect({ sessionId: "session-slow-send" });
+    let accepted = false;
+    sent.mockImplementationOnce(async () => {
+      await scheduler.wait(sendTimeout + 500);
+      accepted = true;
+    });
+
+    // Act
+    await runInDurableObject(connected.bot, () => {
+      connected.discord.send({ op: 0, t: "TYPING_START", s: 2, d: { user_id: "user-1" } });
+    });
+
+    // Assert
+    await vi.waitFor(
+      () => {
+        expect(accepted).toBe(true);
+      },
+      { ...poll, timeout: 15_000 },
+    );
+    // Send の結果を受けた後の log を待つため、DO を 1 往復させる。
+    await connected.bot.status();
+    expect(logged).toEqual([
+      {
+        message: "Recording a dispatch is slow",
+        type: "TYPING_START",
+        sequence: 2,
+        waitedMs: sendTimeout,
+      },
+    ]);
   });
 
   test("type の無い dispatch は送らずに log に出す", async () => {
