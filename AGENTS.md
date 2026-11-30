@@ -29,6 +29,16 @@ Workers on `@cloudflare/vitest-plugin` use `vitest run` there instead, since the
 plugin targets the catalog's Vitest, not the one `vp test` bundles. The
 root runs them across workspaces with `bunx vp run -r <task>`. Tests need
 mise's Node on PATH (CI included): without it Vitest silently runs on Bun.
+Pre-commit passes `TEST_AFFECTED_ARGS=--since-last-run` (every test runs when the
+commit stages dependency or TS/tool config); CI passes `--changed origin/<base>`
+on PRs and nothing on main pushes. A package opts in the way
+`packages/gateway/vite.config.ts` does: `$TEST_AFFECTED_ARGS` in the `test`
+command, listed in `cache.env`, not `untrackedEnv`, so a narrowed run never
+replays as a full one; and the lockfile, tsconfig, and mise files in
+`forceRerunTriggers`, since versions are not in the module graph. Vitest follows
+only the module graph, so do not opt in a package whose test run reads files
+outside it (a Worker's `wrangler.jsonc` read by `@cloudflare/vitest-plugin`, the
+`@migiwa/db` migrations): it would pass without running the tests those files affect.
 `bun install --frozen-lockfile --dry-run` and `bun dedupe --check` run
 directly: a cache hit would skip the check itself.
 Terraform checks for `infra/*` (fmt, `init -backend=false`, validate) run in
