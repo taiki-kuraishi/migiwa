@@ -12,6 +12,7 @@ runs:
         path: |
           node_modules/.vite/task-cache
           node_modules/.vite/vitest-tree.txt
+          node_modules/.vitest-cache
           */*/node_modules/.vite/vitest
         key: vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: vite-task-${{ runner.os }}-${{ runner.arch }}-
