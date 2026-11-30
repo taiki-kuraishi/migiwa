@@ -10,6 +10,8 @@ export default {
   },
   workspaces: {
     "apps/*": {
+      // `test/env.types.ts` は手書き env 型と生成型の一致を tsc で検査するだけで、どこからも import されない。
+      entry: ["test/env.types.ts"],
       // Knip は node: しか組み込みの module として扱わず、cloudflare:workers などを "cloudflare" という
       // package の import と読む。
       ignoreDependencies: ["cloudflare"],
