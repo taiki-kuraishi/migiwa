@@ -4,7 +4,7 @@ cloudflare-cf = "0.15.0"
 fnox = "v1.50.0"
 lefthook = "2.2.1"
 node = "26.11.1"
-terraform = "1.16.5"
+terraform = "1.17.2"
 turso = "1.0.34"
 
 [settings]
