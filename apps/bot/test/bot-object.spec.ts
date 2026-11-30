@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import type { BotObject } from "../src/bot-object";
 
-import { sendTimeout } from "../src/client/event-stream-client/constants";
+import { slowSendThreshold } from "../src/bot-object/constants";
 import { GatewayStateRepository } from "../src/repository/gateway-state-repository";
 import { gatewayHost, mockDiscord, resumeHost } from "./mock-discord";
 import { network } from "./network";
@@ -194,7 +194,7 @@ describe("dispatch の記録", () => {
     const connected = await connect({ sessionId: "session-slow-send" });
     let accepted = false;
     sent.mockImplementationOnce(async () => {
-      await scheduler.wait(sendTimeout + 500);
+      await scheduler.wait(slowSendThreshold + 500);
       accepted = true;
     });
 
@@ -217,7 +217,7 @@ describe("dispatch の記録", () => {
         message: "Recording a dispatch is slow",
         type: "TYPING_START",
         sequence: 2,
-        waitedMs: sendTimeout,
+        waitedMs: slowSendThreshold,
       },
     ]);
   });
