@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    // Probe 5
     // Workers の実行環境に近い型にし、window などブラウザ専用の型は入れない。
     "lib": ["ESNext", "WebWorker"]
   },
