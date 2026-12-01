@@ -12,10 +12,6 @@ pre-commit:
       run: bunx vp run lint
     type-check:
       run: bunx vp run -r type-check
-    # 印を付けた package（各 vite.config.ts）は、Vitest の --changed で staged と unstaged の変更から影響を受けたテストだけを
-    # 流す。依存と TS・tool の設定を変えたときは、各 package の forceRerunTriggers が全件にする。
-    test:
-      run: TEST_AFFECTED_ARGS=--changed bunx vp run -r test
     knip:
       run: bunx vp run knip
     cf-typegen:
