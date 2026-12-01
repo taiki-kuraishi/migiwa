@@ -55,15 +55,23 @@ internal packages (`@migiwa/<name>`, `exports` points at `./src/*.ts`, consumed
 as source, never bundled). Shared dependency versions live in `workspaces.catalog`
 and are referenced as `"catalog:"`.
 
-## Worker app conventions
+## Hono apps and Workers
 
-- `entry.ts` wires handlers to the app; it may hold a handler whose body is a
-  single call, but routing, middleware, and business logic live in
-  `server.ts` / `routes/`.
-- `server.ts` starts with `export const app = new Hono<HonoEnv>()` and mounts
-  routes/middlewares in a single method chain (do not break the chain — it
-  preserves RPC type inference). `HonoEnv` is defined here; routes/middlewares
-  import it with `import type` (a value import creates a runtime cycle).
+- A Hono app lives in a package free of Cloudflare (`packages/<app>-app`, named
+  `@migiwa/<app>-app`), and its Worker (`apps/<app>`) only mounts it. The
+  Worker keeps `entry.ts` and the Workers-specific code outside Hono (Durable
+  Objects, cron handlers). A Worker without Hono (e.g. a cron-only Worker) has
+  no app package.
+- The app package reads neither `Cloudflare.Env` nor the Workers global types.
+  Its env type is hand-written in `src/env.ts`, covering only the bindings and
+  methods the app uses. `entry.ts` passes the env as
+  `app.fetch(request, env satisfies <AppEnv>, ctx)` from an
+  `ExportedHandler<Cloudflare.Env>`.
+- `src/app.ts` exports `createApp()`, which builds the app in a single method
+  chain from `new Hono<HonoEnv>()` (do not break the chain — it preserves RPC
+  type inference), and `AppType`. `HonoEnv` is defined there; routes and
+  middlewares import it with `import type` (a value import creates a runtime
+  cycle).
 - Naming: routes end in `Route`, middlewares in `Middleware`.
 
 ## Deploy
@@ -73,14 +81,17 @@ do not add a deploy workflow.
 
 ## Testing
 
-- `packages/*` and binding-free Workers: Vitest (`vp test`), imported from
-  `vite-plus/test` so specs use the runner `vp test` bundles; do not add `vitest`.
-  For an MCP server, drive it through the SDK's `InMemoryTransport` + a real
-  client, not direct handler calls.
+- `packages/*` (app packages included) and binding-free Workers: Vitest
+  (`vp test`), imported from `vite-plus/test` so specs use the runner `vp test`
+  bundles; do not add `vitest`. An app package calls its app with a fake env
+  through `app.request()`. For an MCP server, drive it through the SDK's
+  `InMemoryTransport` + a real client, not direct handler calls.
 - Workers that touch Cloudflare bindings: `vitest` + `@cloudflare/vitest-plugin`,
   config in `vitest.config.ts` pointed at the same `wrangler.jsonc` used for
   deploy — there is no separate test config. Call the Worker through
-  `exports.default.fetch()` from `cloudflare:workers`.
+  `exports.default.fetch()` from `cloudflare:workers`. A Worker that mounts an
+  app package tests `GET /health` there and type-checks the app's env type
+  against the generated `Cloudflare.Env` in `test/env.types.ts`.
 
 ## Generated code
 

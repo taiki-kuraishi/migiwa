@@ -8,11 +8,12 @@ that carries the stream's required columns to the Basin stream `migiwa_events_v1
 
 - Implements: running the Gateway connection for `@migiwa/gateway` (the socket, heartbeats and
   reconnects on the Durable Object alarm, persisting `GatewayState`), sending each dispatch as one
-  record, and `GET /health`.
-- Does not implement: the Gateway protocol (`@migiwa/gateway`), retrying or buffering records,
-  aggregation, or any query API. A send the stream rejects is logged as an error. A send still
-  pending after 10 s is logged as a warning and kept awaited, since the stream may still accept it.
-  Heartbeats and reconnects never wait on a send.
+  record, the cron, and mounting the HTTP app `@migiwa/bot-app` (`GET /health`).
+- Does not implement: the Gateway protocol (`@migiwa/gateway`), the HTTP routes
+  (`@migiwa/bot-app`), retrying or buffering records, aggregation, or any query API. A send the
+  stream rejects is logged as an error. A send still pending after 10 s is logged as a warning and
+  kept awaited, since the stream may still accept it. Heartbeats and reconnects never wait on a
+  send.
 
 ## Interface
 
@@ -43,4 +44,5 @@ bunx vp run -r test
 ```
 
 Discord's REST API and Gateway are mocked with `@msw/cloudflare`; the Pipelines binding and the
-Secrets Store binding (empty in tests) are spied on.
+Secrets Store binding (empty in tests) are spied on. `bunx vp run -r type-check` also checks
+`@migiwa/bot-app`'s `BotAppEnv` against the generated `Cloudflare.Env` (`test/env.types.ts`).

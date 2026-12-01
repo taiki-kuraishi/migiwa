@@ -9,10 +9,10 @@
   },
   "dependencies": {
     "@discordjs/rest": "catalog:",
+    "@migiwa/bot-app": "workspace:*",
     "@migiwa/gateway": "workspace:*",
     "better-result": "catalog:",
-    "discord-api-types": "catalog:",
-    "hono": "catalog:"
+    "discord-api-types": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
