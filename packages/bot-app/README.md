@@ -4,8 +4,7 @@ The bot Worker's Hono app, free of Cloudflare types. `apps/bot` mounts it.
 
 ## Responsibilities
 
-- Implements: the HTTP routes, now only `GET /health`, which returns the bot Durable Object's
-  `status()` (the response is described in `apps/bot/README.md`).
+- Implements: the bot Worker's HTTP routes (described in `apps/bot/README.md`).
 - Does not implement: the Durable Object, the cron, or the Gateway connection (`apps/bot`).
 
 ## Usage
