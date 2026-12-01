@@ -2,6 +2,7 @@
   "name": "@migiwa/gateway",
   "version": "0.0.0",
   "private": true,
+  "description": "Probe",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
