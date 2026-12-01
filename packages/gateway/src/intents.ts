@@ -62,3 +62,4 @@ export const deriveIntents = (applicationFlags: number) => {
   }
   return intents;
 };
+// Probe for narrowing
