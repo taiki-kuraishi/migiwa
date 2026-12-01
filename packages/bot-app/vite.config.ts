@@ -1,6 +1,18 @@
 import { defineConfig } from "vite-plus";
+import { configDefaults } from "vite-plus/test/config";
 
 export default defineConfig({
+  test: {
+    // CI の --changed は module graph をたどって絞るが、依存と TS・tool の版はそこに入らないので、変わったら全件流す。
+    forceRerunTriggers: [
+      ...configDefaults.forceRerunTriggers,
+      "**/bun.lock",
+      "**/bunfig.toml",
+      "**/tsconfig*.json",
+      "**/mise.toml",
+      "**/mise.lock",
+    ],
+  },
   run: {
     tasks: {
       test: {

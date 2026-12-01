@@ -44,7 +44,10 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 10
     steps:
+      # PR の test は --changed で base との差分を取るので、base の履歴が要る。
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: jdx/mise-action@v5
         with:
           install_args: "bun node"
@@ -67,7 +70,12 @@ jobs:
           git diff --exit-code -- packages/db/drizzle
           test -z "$(git ls-files --others --exclude-standard -- packages/db/drizzle)"
       - run: bunx vp run -r type-check
+      # 印を付けた package（各 vite.config.ts）は、PR では base から変わったファイルに届くテストだけを流す（Vitest の
+      # --changed）。--since-last-run は mtime で判定し、checkout が全ファイルの mtime を新しくするので CI では使わない。
+      # main への push は絞らず、vp の task cache が飛ばさなかった package の全件を流す。
       - run: bunx vp run -r test
+        env:
+          TEST_AFFECTED_ARGS: ${{ github.event_name == 'pull_request' && format('--changed origin/{0}', github.base_ref) || '' }}
 
   # knip が使う oxc-parser は数 GB の ArrayBuffer を先に確保し、ubuntu-slim の memory では
   # 確保できない（"RangeError: Array buffer allocation failed"）。
