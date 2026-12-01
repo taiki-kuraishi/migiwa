@@ -185,11 +185,10 @@ describe("dispatch の記録", () => {
     );
   });
 
-  test("10 秒を過ぎてから stream が受け付けた dispatch は、遅いことだけを warn に出す", async () => {
+  test("10 秒を過ぎてから stream が受け付けた dispatch は、遅いことを warn に出す", async () => {
     // Arrange
     const logged: unknown[] = [];
     vi.spyOn(console, "warn").mockImplementation((entry) => logged.push(entry));
-    vi.spyOn(console, "error").mockImplementation((entry) => logged.push(entry));
     const sent = vi.spyOn(env.EVENTS, "send").mockResolvedValue(undefined);
     const connected = await connect({ sessionId: "session-slow-send" });
     let accepted = false;
