@@ -30,6 +30,7 @@ export const mockDiscord = (args: {
   ackHeartbeats?: boolean;
   resumable?: boolean;
   helloOnFirstConnection?: boolean;
+  replay?: { op: number; t: string; s: number; d: object }[];
 }) => {
   const connections: Connection[] = [];
   let stopping = false;
@@ -66,7 +67,26 @@ export const mockDiscord = (args: {
     }
 
     if (frame.op === 6 && args.resumable !== false) {
-      reply({ client: connection.client, payload: { op: 0, t: "RESUMED", s: 100, d: {} } });
+      if (
+        typeof frame.d !== "object" ||
+        frame.d === null ||
+        !("seq" in frame.d) ||
+        typeof frame.d.seq !== "number"
+      ) {
+        throw new Error("The RESUME frame has no sequence");
+      }
+      const requested = frame.d.seq;
+      let sequence = requested;
+      for (const dispatch of args.replay ?? []) {
+        if (dispatch.s > requested) {
+          reply({ client: connection.client, payload: dispatch });
+          sequence = dispatch.s;
+        }
+      }
+      reply({
+        client: connection.client,
+        payload: { op: 0, t: "RESUMED", s: sequence + 1, d: {} },
+      });
     }
   };
 
@@ -125,13 +145,11 @@ export const mockDiscord = (args: {
       connections.at(-1)?.client.close(code, "closed by the test");
     },
     /**
-     * 開いている socket とこれから開く socket を 4004 で閉じ、bot を止める。
+     * 今の socket とこれから開く socket を 4004 で閉じ、bot を止める。
      */
     stop: () => {
       stopping = true;
-      for (const connection of connections) {
-        connection.client.close(4004, "test finished");
-      }
+      connections.at(-1)?.client.close(4004, "test finished");
     },
   };
 };

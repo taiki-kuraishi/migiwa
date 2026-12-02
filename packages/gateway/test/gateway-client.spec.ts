@@ -119,7 +119,7 @@ describe("HELLO を受け取る", () => {
 });
 
 describe("dispatch を受け取る", () => {
-  test("READY で session ID・sequence・resume URL を保存する", () => {
+  test("READY は送信確認前でも session ID・再開位置の起点・resume URL を保存する", () => {
     // Arrange
     const client = createClient({ state: freshState });
     client.start();
@@ -141,10 +141,10 @@ describe("dispatch を受け取る", () => {
         },
       },
     ]);
-    expect(client.state).toEqual({ sessionId: "session-2", sequence: 1, resumeUrl, gatewayUrl });
+    expect(client.state).toEqual({ sessionId: "session-2", sequence: 0, resumeUrl, gatewayUrl });
   });
 
-  test("以降の event を session ID 付きで渡し、sequence を進める", () => {
+  test("以降の event を session ID 付きで渡し、確認されるまで再開位置は進めない", () => {
     // Arrange
     const client = createClient({ state: freshState });
     client.start();
@@ -167,6 +167,19 @@ describe("dispatch を受け取る", () => {
         },
       },
     ]);
+    expect(client.state.sequence).toBe(0);
+  });
+
+  test("後続行が先に確認されても、先行行の確認が届くまで再開位置を進めない", () => {
+    // Arrange
+    const client = createReadyClient();
+    client.acknowledgeDispatch({ sessionId: "session-2", sequence: 2 });
+    expect(client.state.sequence).toBe(0);
+
+    // Act
+    client.acknowledgeDispatch({ sessionId: "session-2", sequence: 1 });
+
+    // Assert
     expect(client.state.sequence).toBe(2);
   });
 });
