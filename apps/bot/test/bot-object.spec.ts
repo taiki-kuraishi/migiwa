@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { BotObject } from "../src/bot-object";
 
 import { slowSendThreshold } from "../src/bot-object/constants";
+import { EventStreamClient } from "../src/client/event-stream-client";
 import { GatewayStateRepository } from "../src/repository/gateway-state-repository";
 import { gatewayHost, mockDiscord, resumeHost } from "./mock-discord";
 import { network } from "./network";
@@ -159,7 +160,7 @@ describe("dispatch の記録", () => {
     }, poll);
   });
 
-  test("stream が拒んだ dispatch は log に出し、次の dispatch の記録を続ける", async () => {
+  test("stream が拒んだ行を log に出し、後続行を送っても拒まれた行の手前から RESUME する", async () => {
     // Arrange
     const errors = vi.spyOn(console, "error");
     const sent = vi.spyOn(env.EVENTS, "send").mockResolvedValue(undefined);
@@ -171,11 +172,19 @@ describe("dispatch の記録", () => {
       connected.discord.send({ op: 0, t: "TYPING_START", s: 2, d: { user_id: "user-1" } });
       connected.discord.send({ op: 0, t: "TYPING_START", s: 3, d: { user_id: "user-2" } });
     });
-
-    // Assert
     await vi.waitFor(() => {
       expect(sent.mock.calls.at(-1)?.[0]).toMatchObject([{ seq: 3, user_id: "user-2" }]);
     }, poll);
+    await runInDurableObject(connected.bot, () => {
+      connected.discord.send({ op: 7, d: null });
+    });
+
+    // Assert
+    await waitForState({ bot: connected.bot, state: "connected" });
+    expect(connected.discord.connections[1]?.frames[0]).toMatchObject({
+      op: 6,
+      d: { session_id: "session-send-failure", seq: 1 },
+    });
     expect(errors).toHaveBeenCalledWith(
       expect.objectContaining({
         message: "Failed to record a dispatch",
@@ -374,6 +383,53 @@ describe("handshake の log", () => {
 });
 
 describe("object の再起動", () => {
+  test("未確認の送信を残して object が作り直されたら、確認済み位置から再送を受け取る", async () => {
+    // Arrange
+    const replay = { op: 0, t: "TYPING_START", s: 2, d: { user_id: "user-1" } };
+    let attempts = 0;
+    const sent = vi.fn<Cloudflare.Env["EVENTS"]["send"]>(async (records) => {
+      if (records[0]?.seq !== 2) {
+        return undefined;
+      }
+      attempts += 1;
+
+      if (attempts === 1) {
+        return Promise.withResolvers<undefined>().promise;
+      }
+      return undefined;
+    });
+    // RPC binding の spy を付け直すと同じ spec 内で呼び出しを拾えないため、client に送信先を差し替える。
+    const events = new EventStreamClient({ stream: { send: sent } });
+    vi.spyOn(EventStreamClient.prototype, "send").mockImplementation(events.send.bind(events));
+    const connected = await connect({ sessionId: "session-evicted", replay: [replay] });
+    await runInDurableObject(connected.bot, () => {
+      connected.discord.send(replay);
+    });
+    await vi.waitFor(() => {
+      expect(sent).toHaveBeenCalledWith([expect.objectContaining({ seq: 2, user_id: "user-1" })]);
+    }, poll);
+
+    // Act
+    // Eviction helper は in-flight の処理を待つため、強制リセットで送信結果が戻らない状況を作る。
+    await expect(
+      runInDurableObject(connected.bot, (_instance, state) => {
+        state.abort("Reset before Pipelines acknowledges the dispatch", { retryAlarm: false });
+      }),
+    ).rejects.toThrow();
+    const restarted = env.BOT.get(connected.bot.id);
+    currentBot = restarted;
+    await restarted.ensureConnected();
+
+    // Assert
+    await waitForState({ bot: restarted, state: "connected" });
+    expect(connected.discord.connections[1]?.frames[0]).toMatchObject({
+      op: 6,
+      d: { session_id: "session-evicted", seq: 1 },
+    });
+    expect(attempts).toBe(2);
+    expect(sent).toHaveBeenLastCalledWith([expect.objectContaining({ type: "RESUMED", seq: 3 })]);
+  });
+
   test("object の再起動前に保存した session を RESUME する", async () => {
     // Arrange
     const discord = useDiscord({ sessionId: "unused" });
