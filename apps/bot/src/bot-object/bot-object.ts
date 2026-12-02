@@ -29,6 +29,7 @@ export class BotObject extends DurableObject {
   // ここから下はメモリにだけ持つ。outbound の socket は DO の作り直しを越えられないので、作り直された
   // DO は storage の session から RESUME し直す。
   private gateway: GatewayClient | null = null;
+  private savedState: GatewayClient["state"] | null = null;
   private starting: Promise<void> | null = null;
   private socket: WebSocket | null = null;
   private phase: "idle" | "connecting" | "connected" | "stopped" = "idle";
@@ -271,7 +272,7 @@ export class BotObject extends DurableObject {
     this.saveState(args.gateway);
     for (const output of args.outputs) {
       this.outputs = this.outputs
-        .then(async () => this.execute({ output, receivedAt }))
+        .then(async () => this.execute({ gateway: args.gateway, output, receivedAt }))
         // 1 つの出力が失敗しても、続く出力は実行する。
         .catch((error: unknown) => {
           console.error({ message: "Failed to execute a gateway output", error: String(error) });
@@ -281,14 +282,21 @@ export class BotObject extends DurableObject {
   }
 
   /**
-   * GatewayClient の永続状態を保存する。保存できなければログに残す。
+   * GatewayClient の永続状態が変わったときだけ保存する。保存できなければログに残す。
    */
   private saveState(gateway: GatewayClient) {
-    const saved = this.gatewayStates.save(gateway.state);
+    const { state } = gateway;
+
+    if (state === this.savedState) {
+      return;
+    }
+    const saved = this.gatewayStates.save(state);
 
     if (saved.isErr()) {
       console.error({ message: "Failed to save the gateway state", error: saved.error.toJSON() });
+      return;
     }
+    this.savedState = state;
   }
 
   /**
@@ -300,7 +308,11 @@ export class BotObject extends DurableObject {
    * 5. reconnect: 再接続の期限を置き、alarm を掛け直す
    * 6. stop（残りの出力）: 期限をすべて捨てて止まる
    */
-  private async execute(args: { output: GatewayOutput; receivedAt: number }) {
+  private async execute(args: {
+    gateway: GatewayClient;
+    output: GatewayOutput;
+    receivedAt: number;
+  }) {
     const { output } = args;
     switch (output.type) {
       case "send": {
@@ -317,7 +329,11 @@ export class BotObject extends DurableObject {
         // Step 3: dispatch: READY か RESUMED なら接続済みにし、record を stream に送り始める。送信の完了は
         // 待たない
         // 送信を出力の列で待つと、stream が詰まった間は heartbeat も再接続も止まり、Discord に切られる。
-        void this.dispatch({ event: output.event, receivedAt: args.receivedAt });
+        void this.dispatch({
+          gateway: args.gateway,
+          event: output.event,
+          receivedAt: args.receivedAt,
+        });
         return undefined;
       }
 
@@ -374,9 +390,10 @@ export class BotObject extends DurableObject {
    * Dispatch を stream に送る。
    * 1. READY か RESUMED なら接続済みにする
    * 2. Record を送る。slowSendThreshold を過ぎても結果が出なければ、遅いことをログに残して待ち続ける
-   * 3. 送れなければログに残すだけで、送り直さない
+   * 3. 送れなければログに残し、成功なら連続して確認できた位置を保存する
    */
   private async dispatch(args: {
+    gateway: GatewayClient;
     event: Extract<GatewayOutput, { type: "dispatch" }>["event"];
     receivedAt: number;
   }) {
@@ -403,7 +420,7 @@ export class BotObject extends DurableObject {
     const sent = await this.events.send(args);
     clearTimeout(slow);
 
-    // Step 3: 送れなければログに残すだけで、送り直さない
+    // Step 3: 送れなければログに残し、成功なら連続して確認できた位置を保存する
     if (sent.isErr()) {
       console.error({
         message: "Failed to record a dispatch",
@@ -411,7 +428,11 @@ export class BotObject extends DurableObject {
         sequence: event.sequence,
         error: sent.error.toJSON(),
       });
+      return;
     }
+
+    args.gateway.acknowledgeDispatch(event);
+    this.saveState(args.gateway);
   }
 
   /**

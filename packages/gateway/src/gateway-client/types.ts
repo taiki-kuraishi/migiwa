@@ -1,10 +1,11 @@
 import type { GatewayClient } from "./gateway-client";
 
 export interface GatewayState {
-  sessionId: string | null;
-  sequence: number | null;
-  resumeUrl: string | null;
-  gatewayUrl: string;
+  readonly sessionId: string | null;
+  // 受信済みではなく、送信を確認した連続区間の末尾。heartbeat の位置は保存しない。
+  readonly sequence: number | null;
+  readonly resumeUrl: string | null;
+  readonly gatewayUrl: string;
 }
 
 // Heartbeat の間隔と ACK は 1 本の socket にだけ属するので、1 つの object にまとめて socket ごとに

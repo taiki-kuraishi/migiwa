@@ -201,19 +201,10 @@ export class BasinSqlClient {
    */
   private presenceUpdatesQuery(args: { from: Date; to: Date; after: PresenceUpdate | undefined }) {
     const status = "json_get_str(payload, 'status')";
-    // Table は __ingest_ts の日で分割されているので、__ingest_ts でも絞って読む file を減らす。ingest は受けた
-    // 後なので from より前は要らないが、時計のずれで落とさないよう 1 時間の余裕を持たせる。
-    const ingestFrom = new Date(args.from.getTime() - 3_600_000).toISOString();
-    // DISTINCT: 列がすべて同じ行を 1 つにする。
-    // QUALIFY: Pipelines は at-least-once なので、同じ dispatch（session_id, seq）の行を 1 つにする。
-    // ORDER BY: ページの境目で行を飛ばさないよう、DISTINCT の後で一意になる列の並びにする。
-    return `SELECT DISTINCT user_id, received_at, ${status} AS status, session_id, seq
-FROM discord.events_v1
-WHERE type = 'PRESENCE_UPDATE'
-  AND __ingest_ts >= ${this.literal(ingestFrom)}
-  AND received_at >= ${this.literal(args.from.toISOString())}
-  AND received_at < ${this.literal(args.to.toISOString())}
-  AND user_id IS NOT NULL
+    return `${this.rankedUpdatesQuery(args)}
+SELECT DISTINCT user_id, received_at, ${status} AS status, session_id, seq
+FROM ranked_updates
+WHERE (seq IS NULL OR dispatch_copy = 1)
   AND ${status} IN (${presenceStatuses.map((known) => this.literal(known)).join(", ")})
   ${this.afterCondition(
     args.after && [
@@ -224,7 +215,6 @@ WHERE type = 'PRESENCE_UPDATE'
       ["COALESCE(seq, -1)", String(args.after.seq ?? -1)],
     ],
   )}
-QUALIFY seq IS NULL OR ROW_NUMBER() OVER (PARTITION BY session_id, seq ORDER BY received_at) = 1
 ORDER BY received_at, user_id, status, session_id, COALESCE(seq, -1)
 LIMIT ${pageSize}`;
   }
@@ -239,16 +229,10 @@ LIMIT ${pageSize}`;
     to: Date;
     after: { receivedAt: Date; userId: string; sessionId: string; seq: number | null } | undefined;
   }) {
-    const ingestFrom = new Date(args.from.getTime() - 3_600_000).toISOString();
-    // QUALIFY: presenceUpdatesQuery と同じく、同じ dispatch（session_id, seq）の行を 1 つにする。json の列は
-    // DISTINCT で比べないが、残った重複は同じ activities なので区間を変えない。
-    return `SELECT user_id, received_at, session_id, seq, payload
-FROM discord.events_v1
-WHERE type = 'PRESENCE_UPDATE'
-  AND __ingest_ts >= ${this.literal(ingestFrom)}
-  AND received_at >= ${this.literal(args.from.toISOString())}
-  AND received_at < ${this.literal(args.to.toISOString())}
-  AND user_id IS NOT NULL
+    return `${this.rankedUpdatesQuery(args)}
+SELECT user_id, received_at, session_id, seq, payload
+FROM ranked_updates
+WHERE (seq IS NULL OR dispatch_copy = 1)
   ${this.afterCondition(
     args.after && [
       ["received_at", this.literal(args.after.receivedAt.toISOString())],
@@ -257,9 +241,36 @@ WHERE type = 'PRESENCE_UPDATE'
       ["COALESCE(seq, -1)", String(args.after.seq ?? -1)],
     ],
   )}
-QUALIFY seq IS NULL OR ROW_NUMBER() OVER (PARTITION BY session_id, seq ORDER BY received_at) = 1
 ORDER BY received_at, user_id, session_id, COALESCE(seq, -1)
 LIMIT ${pageSize}`;
+  }
+
+  /**
+   * 集計の時間窓に入る dispatch を、同じ session_id・seq で受信時刻の早い順に並べる SQL を作る。
+   */
+  private rankedUpdatesQuery(args: { from: Date; to: Date }) {
+    const from = this.literal(args.from.toISOString());
+    // __ingest_ts の日 partition を絞る。過去の再送元は別の partition にあり得るので、候補側だけを絞る。
+    const ingestFrom = this.literal(new Date(args.from.getTime() - 3_600_000).toISOString());
+    // 時間窓より前の初回受信を除き、残りはページ条件より先に並べる。後ろで除くと再送が次の集計やページに出る。
+    return `WITH ranked_updates AS (
+  SELECT user_id, received_at, session_id, seq, payload,
+    ROW_NUMBER() OVER (PARTITION BY session_id, seq ORDER BY received_at) AS dispatch_copy
+  FROM discord.events_v1 AS candidate
+  WHERE type = 'PRESENCE_UPDATE'
+    AND __ingest_ts >= ${ingestFrom}
+    AND received_at >= ${from}
+    AND received_at < ${this.literal(args.to.toISOString())}
+    AND user_id IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1
+      FROM discord.events_v1 AS earlier
+      WHERE earlier.type = 'PRESENCE_UPDATE'
+        AND earlier.received_at < ${from}
+        AND earlier.session_id = candidate.session_id
+        AND earlier.seq = candidate.seq
+    )
+)`;
   }
 
   /**

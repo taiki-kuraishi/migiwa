@@ -34,6 +34,10 @@ export class GatewayClient {
   private readonly now: () => number;
   private readonly random: () => number;
   private persistent: GatewayState;
+  private receivedSequence: number | null;
+  private trackedThrough: number | null;
+  // 成功した行はすぐ除く。失敗した行が残っても、その後の成功をメモリに溜め続けない。
+  private readonly unconfirmed = new Set<number>();
   // "connecting" は reconnect を出してから connected() までの間。open できなかった socket の close も
   // 受け取るために区別する。null は socket を待っていない状態で、遅れて届いた入力は捨てる。
   private connection: Connection | "connecting" | null = null;
@@ -54,15 +58,41 @@ export class GatewayClient {
     this.token = args.token;
     this.intents = args.intents;
     this.persistent = { ...args.state };
+    this.receivedSequence = args.state.sequence;
+    this.trackedThrough = args.state.sequence;
     this.now = args.now ?? Date.now;
     this.random = args.random ?? Math.random;
   }
 
   /**
-   * Durable Object が入力のたびに保存する永続状態の複製を返す。
+   * Durable Object が保存する不変の状態を返す。未変更なら同じ参照を返す。
    */
   public get state() {
-    return { ...this.persistent };
+    return this.persistent;
+  }
+
+  /**
+   * Dispatch の送信成功を RESUME の位置に反映する。
+   * 1. 今の session の未確認行でなければ無視する
+   * 2. 最初の未確認行の手前まで、またはすべて確認済みなら追跡した末尾まで進める
+   */
+  public acknowledgeDispatch(args: { sessionId: string | null; sequence: number }) {
+    // Step 1: 今の session の未確認行でなければ無視する
+    if (args.sessionId !== this.persistent.sessionId || !this.unconfirmed.delete(args.sequence)) {
+      return;
+    }
+
+    // Step 2: 最初の未確認行の手前まで、またはすべて確認済みなら追跡した末尾まで進める
+    const first = this.unconfirmed.values().next();
+    let confirmed = this.trackedThrough;
+
+    if (!first.done) {
+      confirmed = first.value - 1;
+    }
+
+    if (confirmed !== this.persistent.sequence) {
+      this.persistent = { ...this.persistent, sequence: confirmed };
+    }
   }
 
   /**
@@ -160,7 +190,7 @@ export class GatewayClient {
     // Step 3: 最後の sequence を heartbeat で送り、1 間隔後に次の heartbeat を予約する
     this.connection.acked = false;
     return [
-      this.send({ op: GatewayOpcodes.Heartbeat, d: this.persistent.sequence }),
+      this.send({ op: GatewayOpcodes.Heartbeat, d: this.receivedSequence }),
       { type: "scheduleHeartbeat", at: this.now() + this.connection.heartbeatInterval } as const,
     ];
   }
@@ -172,7 +202,7 @@ export class GatewayClient {
    * 3. heartbeat ACK: 直前の heartbeat を ACK 済みにする
    * 4. op 7 reconnect: close してすぐに RESUME する
    * 5. op 9 invalid session: close し、1〜5 秒後に再接続する。RESUME するのは d が true のときだけ
-   * 6. dispatch: sequence と、READY なら session も保存し、event を渡す
+   * 6. dispatch: 受信位置を覚え、event を渡す
    * 7. それ以外の opcode: 無視する
    */
   private handle(args: { connection: Connection; payload: GatewayReceivePayload }) {
@@ -185,7 +215,7 @@ export class GatewayClient {
 
       case GatewayOpcodes.Heartbeat: {
         // Step 2: heartbeat 要求: すぐに heartbeat を送る
-        return [this.send({ op: GatewayOpcodes.Heartbeat, d: this.persistent.sequence })];
+        return [this.send({ op: GatewayOpcodes.Heartbeat, d: this.receivedSequence })];
       }
 
       case GatewayOpcodes.HeartbeatAck: {
@@ -209,7 +239,7 @@ export class GatewayClient {
       }
 
       case GatewayOpcodes.Dispatch: {
-        // Step 6: dispatch: sequence と、READY なら session も保存し、event を渡す
+        // Step 6: dispatch: 受信位置を覚え、event を渡す
         return this.dispatch(payload);
       }
 
@@ -242,13 +272,13 @@ export class GatewayClient {
 
   /**
    * HELLO の後に送る最初の payload を作る。
-   * 1. session ID と sequence を保存していれば RESUME を送る
+   * 1. session ID と確認済み位置があれば RESUME を送る
    * 2. 無ければ IDENTIFY を送り、新しい session を始める
    */
   private handshake() {
     const { sessionId, sequence } = this.persistent;
 
-    // Step 1: session ID と sequence を保存していれば RESUME を送る
+    // Step 1: session ID と確認済み位置があれば RESUME を送る
     if (sessionId !== null && sequence !== null) {
       return this.send({
         op: GatewayOpcodes.Resume,
@@ -269,19 +299,35 @@ export class GatewayClient {
 
   /**
    * Dispatch を記録して event を渡す。
-   * 1. sequence を保存する
-   * 2. READY なら session ID と resume URL も保存する
+   * 1. 新しい READY なら session ID・resume URL と確認の起点を保存する
+   * 2. 受信位置を更新し、次の連番を未確認として追跡する
    * 3. READY か RESUMED なら接続できたので、再接続の間隔を 1 秒に戻す
    * 4. event を渡す
    */
   private dispatch(payload: GatewayDispatchPayload) {
-    // Step 1: sequence を保存する
-    this.persistent.sequence = payload.s;
+    // Step 1: 新しい READY なら session ID・resume URL と確認の起点を保存する
+    if (
+      payload.t === GatewayDispatchEvents.Ready &&
+      payload.d.session_id !== this.persistent.sessionId &&
+      Number.isSafeInteger(payload.s)
+    ) {
+      // READY 自体が未確認のまま止まった場合も replay の対象にする。
+      this.trackedThrough = payload.s - 1;
+      this.persistent = {
+        ...this.persistent,
+        sessionId: payload.d.session_id,
+        resumeUrl: payload.d.resume_gateway_url,
+        sequence: this.trackedThrough,
+      };
+      this.unconfirmed.clear();
+    }
 
-    // Step 2: READY なら session ID と resume URL も保存する
-    if (payload.t === GatewayDispatchEvents.Ready) {
-      this.persistent.sessionId = payload.d.session_id;
-      this.persistent.resumeUrl = payload.d.resume_gateway_url;
+    // Step 2: 受信位置を更新し、次の連番を未確認として追跡する
+    this.receivedSequence = payload.s;
+
+    if (this.trackedThrough !== null && payload.s === this.trackedThrough + 1) {
+      this.unconfirmed.add(payload.s);
+      this.trackedThrough = payload.s;
     }
 
     // Step 3: READY か RESUMED なら接続できたので、再接続の間隔を 1 秒に戻す
@@ -344,6 +390,9 @@ export class GatewayClient {
 
     // Step 3: それ以外は session を捨て、gateway URL へ IDENTIFY で再接続する
     this.persistent = { sessionId: null, sequence: null, resumeUrl: null, gatewayUrl };
+    this.receivedSequence = null;
+    this.trackedThrough = null;
+    this.unconfirmed.clear();
     return {
       type: "reconnect",
       at: args.at,

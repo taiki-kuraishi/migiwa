@@ -400,7 +400,8 @@ describe("object の再起動", () => {
     });
     // RPC binding の spy を付け直すと同じ spec 内で呼び出しを拾えないため、client に送信先を差し替える。
     const events = new EventStreamClient({ stream: { send: sent } });
-    vi.spyOn(EventStreamClient.prototype, "send").mockImplementation(events.send.bind(events));
+    const send = events.send.bind(events);
+    vi.spyOn(EventStreamClient.prototype, "send").mockImplementation(send);
     const connected = await connect({ sessionId: "session-evicted", replay: [replay] });
     await runInDurableObject(connected.bot, () => {
       connected.discord.send(replay);
