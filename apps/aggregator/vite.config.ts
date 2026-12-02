@@ -9,9 +9,6 @@ export default defineConfig({
         // @cloudflare/vitest-plugin が fs で読む wrangler.jsonc と、test/node/db.ts が fs で読む migration は Vitest の記録に
         // 入らないので、TEST_AFFECTED_ARGS を受けず全件流す。
         command: "vitest run",
-        // Vitest は実行のたびに node_modules/.vite の下の結果 cache を書き換える。その file を
-        // 追跡すると、Vite Task が実行を cache しなくなる。
-        cache: { input: [{ auto: true }, "!**/node_modules/.vite/**"] },
       },
     },
   },
