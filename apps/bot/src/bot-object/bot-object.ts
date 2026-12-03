@@ -285,18 +285,16 @@ export class BotObject extends DurableObject {
    * GatewayClient の永続状態が変わったときだけ保存する。保存できなければログに残す。
    */
   private saveState(gateway: GatewayClient) {
-    const { state } = gateway;
-
-    if (state === this.savedState) {
+    if (gateway.state === this.savedState) {
       return;
     }
-    const saved = this.gatewayStates.save(state);
+    const saved = this.gatewayStates.save(gateway.state);
 
     if (saved.isErr()) {
       console.error({ message: "Failed to save the gateway state", error: saved.error.toJSON() });
       return;
     }
-    this.savedState = state;
+    this.savedState = gateway.state;
   }
 
   /**
