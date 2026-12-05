@@ -494,6 +494,8 @@ export class BotObject extends DurableObject {
       await this.ctx.storage.deleteAlarm();
       return;
     }
-    await this.ctx.storage.setAlarm(Math.min(...deadlines));
+    // 整数 ms に切り捨てた時刻に workerd が alarm を発火させるので、端数付きの期限は runDue の `<= now` に届かない。
+    // 同じ時刻を予約し直しても新しい発火は生まれないため、切り上げて期限より前に発火させない。
+    await this.ctx.storage.setAlarm(Math.ceil(Math.min(...deadlines)));
   }
 }
