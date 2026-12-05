@@ -1,6 +1,6 @@
-import { runInDurableObject } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, assert, describe, expect, test, vi } from "vitest";
 
 import type { BotObject } from "../src/bot-object";
 
@@ -322,6 +322,37 @@ describe("heartbeat の送信", () => {
       resumeHost,
     ]);
     expect(discord.connections[0]?.closeCodes).toEqual([4000]);
+  });
+
+  test("期限の端数を切り捨てた時刻に alarm が入っても、heartbeat を送って次の alarm を掛ける", async () => {
+    // Arrange
+    // 最初の heartbeat の期限は HELLO を受けた時刻 + 45001 × 0.5 で、0.5 ms の端数が付く。22 秒先なので、
+    // テストの間に workerd の alarm は入らない。
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
+    const { discord, bot } = await connect({
+      sessionId: "session-fraction",
+      heartbeatInterval: 45_001,
+    });
+    random.mockRestore();
+    const firesAt = await runInDurableObject(bot, async (_instance, state) =>
+      state.storage.getAlarm(),
+    );
+    assert(firesAt !== null);
+
+    // Act
+    // workerd は alarm の時刻を整数 ms で持ち、その時刻に入った handler の Date.now() はその値を返す。
+    const clock = vi.spyOn(Date, "now").mockReturnValue(firesAt);
+    await runDurableObjectAlarm(bot);
+    clock.mockRestore();
+
+    // Assert
+    await vi.waitFor(() => {
+      expect(discord.connections[0]?.frames).toContainEqual({ op: 1, d: 1 });
+    }, poll);
+    const next = await runInDurableObject(bot, async (_instance, state) =>
+      state.storage.getAlarm(),
+    );
+    expect(next).toBeGreaterThan(firesAt);
   });
 });
 
