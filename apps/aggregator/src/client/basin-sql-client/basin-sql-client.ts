@@ -495,20 +495,25 @@ LIMIT ${pageSize}`;
   }
 
   /**
-   * Activities のうち type 5 のものを、competing_key ごとに 1 つにして返す。name の無い activity は読まない。
+   * Activities のうち type 5 のものを、competing_key ごとに 1 つにして返す。
+   * 1. type 5 でない activity と、name の無い activity は読まない
+   * 2. application_id、無ければ name を competing_key にする
+   * 3. 同じ competing_key の activity は最初の 1 つにまとめる
    */
-  // 同じ key の activity が 1 つの更新に 2 つあると、同じ主キーの区間を 2 つ開いてしまうので 1 つにする。
   private competings(activities: unknown[]) {
     const competings = activities.flatMap((activity): Competing[] => {
       const name = this.field({ value: activity, key: "name" });
       const applicationId = this.field({ value: activity, key: "application_id" });
 
+      // Step 1: type 5 でない activity と、name の無い activity は読まない
       if (
         this.field({ value: activity, key: "type" }) !== competingActivityType ||
         typeof name !== "string"
       ) {
         return [];
       }
+
+      // Step 2: application_id、無ければ name を competing_key にする
       return [
         {
           key: typeof applicationId === "string" ? applicationId : name,
@@ -517,6 +522,9 @@ LIMIT ${pageSize}`;
         },
       ];
     });
+
+    // Step 3: 同じ competing_key の activity は最初の 1 つにまとめる
+    // 同じ key の activity が 1 つの更新に 2 つあると、同じ主キーの区間を 2 つ開いてしまう。
     return [...Map.groupBy(competings, (competing) => competing.key).values()].flatMap((same) =>
       same.slice(0, 1),
     );
