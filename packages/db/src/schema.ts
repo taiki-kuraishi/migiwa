@@ -118,8 +118,7 @@ export const customStatusIntervals = sqliteTable(
   ],
 );
 
-// 各 user が各大会に参加していた区間 [started_at, ended_at)。PRESENCE_UPDATE の activities に type 5 が現れた
-// 時刻で開き、消えた時刻で閉じる。
+// 各 user が各大会に参加していた区間 [started_at, ended_at)。
 // competing_key は application_id、無ければ name。application_id を主キーにしないのは、NULL だと SQLite の主キーが
 // 一意にならないため。
 export const competingIntervals = sqliteTable(
