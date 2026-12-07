@@ -117,3 +117,23 @@ export const customStatusIntervals = sqliteTable(
     index("custom_status_intervals_ended_at_idx").on(t.endedAt),
   ],
 );
+
+// 各 user が各大会に参加していた区間 [started_at, ended_at)。PRESENCE_UPDATE の activities に type 5 が現れた
+// 時刻で開き、消えた時刻で閉じる。
+// competing_key は application_id、無ければ name。application_id を主キーにしないのは、NULL だと SQLite の主キーが
+// 一意にならないため。
+export const competingIntervals = sqliteTable(
+  "competing_intervals",
+  {
+    userId: text("user_id").notNull(),
+    competingKey: text("competing_key").notNull(),
+    applicationId: text("application_id"),
+    name: text("name").notNull(),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+    endedAt: integer("ended_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.competingKey, t.startedAt] }),
+    index("competing_intervals_ended_at_idx").on(t.endedAt),
+  ],
+);
