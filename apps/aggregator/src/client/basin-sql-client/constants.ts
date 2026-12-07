@@ -17,3 +17,6 @@ export const streamingActivityType = 1;
 
 // Activity の type のうち、カスタムステータス（Custom）。
 export const customStatusActivityType = 4;
+
+// Activity の type のうち、大会への参加（Competing）。
+export const competingActivityType = 5;
