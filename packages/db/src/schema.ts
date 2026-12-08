@@ -76,11 +76,13 @@ export const listeningIntervals = sqliteTable(
 );
 
 // 各 user が配信していた区間 [started_at, ended_at)。PRESENCE_UPDATE の activities に type 1 が現れた時刻で開き、
-// 消えた時刻で閉じる。
-// streaming_key は url（配信チャンネル）、無ければ activity の name。配信 1 回ごとの ID は Discord が送らないので、
-// 配信中にタイトル（details）が変わっても区間を切らない。url を主キーにしないのは、url の無い activity で NULL に
+// 消えたか、配信中のゲーム（state）が変わった時刻で閉じる。
+// streaming_key は url（配信チャンネル、無ければ activity の name）と state の組の JSON 配列、state が無ければ
+// url（無ければ name）だけ。配信 1 回ごとの ID は Discord が送らないので、同じチャンネルで同じゲームを続けるあいだを
+// 1 区間とし、タイトル（details）が変わっても区間を切らない。url を主キーにしないのは、url の無い activity で NULL に
 // なり、SQLite の主キーでは NULL が一意にならないため。
-// state は実データ 199 件中 1 件にしか無かったので持たない（2026-10-29 時点）。
+// state は列に持たず、streaming_key にだけ入る。type 1 の activity 1,729 件中 510 件に state があり、配信 46 回中
+// 6 回が途中で state を替えていた（2026-12-08 時点）。
 export const streamingIntervals = sqliteTable(
   "streaming_intervals",
   {

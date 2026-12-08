@@ -467,29 +467,43 @@ LIMIT ${pageSize}`;
   }
 
   /**
-   * Activities のうち type 1 のものを、streaming_key ごとに 1 つにして返す。name の無い activity は読まない。
+   * Activities のうち type 1 のものを、streaming_key ごとに 1 つにして返す。
+   * 1. type 1 でない activity と、name の無い activity は読まない
+   * 2. url（無ければ name）とゲーム（state）の組を streaming_key にする。state が無ければ url（無ければ name）だけに
+   *    する
+   * 3. 同じ streaming_key の activity は最初の 1 つにまとめる
    */
   private streamings(activities: unknown[]) {
     const streamings = activities.flatMap((activity): Streaming[] => {
       const name = this.field({ value: activity, key: "name" });
       const url = this.field({ value: activity, key: "url" });
       const details = this.field({ value: activity, key: "details" });
+      const state = this.field({ value: activity, key: "state" });
 
+      // Step 1: type 1 でない activity と、name の無い activity は読まない
       if (
         this.field({ value: activity, key: "type" }) !== streamingActivityType ||
         typeof name !== "string"
       ) {
         return [];
       }
+
+      // Step 2: url（無ければ name）とゲーム（state）の組を streaming_key にする。state が無ければ url（無ければ name）
+      // だけにする
+      // 区切り文字ではなく JSON の配列にするのは、url や state にどんな文字が入っても組が一意になるため。
+      const channel = typeof url === "string" ? url : name;
       return [
         {
-          key: typeof url === "string" ? url : name,
+          key: typeof state === "string" ? JSON.stringify([channel, state]) : channel,
           url: typeof url === "string" ? url : null,
           name,
           details: typeof details === "string" ? details : null,
         },
       ];
     });
+
+    // Step 3: 同じ streaming_key の activity は最初の 1 つにまとめる
+    // 同じ key の activity が 1 つの更新に 2 つあると、同じ主キーの区間を 2 つ開いてしまう。
     return [...Map.groupBy(streamings, (streaming) => streaming.key).values()].flatMap((same) =>
       same.slice(0, 1),
     );

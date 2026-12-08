@@ -46,7 +46,8 @@ export interface ListeningUpdate {
   listenings: Listening[];
 }
 
-// 1 つの PRESENCE_UPDATE の時点で続けていた配信（activities の type 1）。key は url、無ければ name。
+// 1 つの PRESENCE_UPDATE の時点で続けていた配信（activities の type 1）。key は url（無ければ name）と state の組、
+// state が無ければ url（無ければ name）。
 export interface Streaming {
   key: string;
   url: string | null;
