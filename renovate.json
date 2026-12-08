@@ -46,6 +46,20 @@
         "executionMode": "branch",
         "installTools": { "bun": {}, "node": {} }
       }
+    },
+    {
+      "description": "HCSEC-2026-64 (https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashicorp-ci-systems/78844): HashiCorp's release signing keys likely leaked on 2026-12-05, and HashiCorp advises against automatic updates of its software until the keys are rotated. Remove this rule and the next one once HashiCorp announces the rotation is complete. Dashboard approval for the same reason as major: an unmerged PR would take the single open-PR slot",
+      "matchPackageNames": ["hashicorp/**"],
+      "automerge": false,
+      "dependencyDashboardApproval": true,
+      "minimumReleaseAge": "14 days"
+    },
+    {
+      "description": "Lock file maintenance of .terraform.lock.hcl refreshes hashicorp/* provider hashes, and has no package name for the rule above to match. It has no release timestamp either, so minimumReleaseAge would hold it forever. All managers share one lock-file-maintenance branch, so bun.lock maintenance also waits for approval",
+      "matchManagers": ["terraform"],
+      "matchUpdateTypes": ["lockFileMaintenance"],
+      "automerge": false,
+      "dependencyDashboardApproval": true
     }
   ],
   "customManagers": [
