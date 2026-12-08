@@ -11,9 +11,9 @@ export interface PresenceUpdate {
   seq: number | null;
 }
 
-// つなぎ直したときの GUILD_CREATE が届けた、その時点の全員の状態。Discord は offline の user を presences に
-// 載せないので、updates に無い user は offline で、activity も無い。bot は 1 つの guild にしか入っていない
-// （GUILD_CREATE の id は 2026-12-08 時点で 1 種類）ので、guild を分けずにこの一覧を全員とみなす。
+// つなぎ直したときの GUILD_CREATE が届けた、その時点の全員の状態。updates に無い user は offline で、activity も
+// 無いとみなす。bot は 1 つの guild にしか入っていない（GUILD_CREATE の id は 2026-12-08 時点で 1 種類）ので、
+// guild を分けずにこの一覧を全員とみなす。
 export interface GuildSnapshot<T> {
   receivedAt: Date;
   sessionId: string;
