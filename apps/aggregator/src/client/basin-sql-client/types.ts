@@ -76,3 +76,19 @@ export interface CustomStatusUpdate {
   // その時点で出していたカスタムステータスのすべて。空なら出していない。
   customStatuses: CustomStatus[];
 }
+
+// 1 つの PRESENCE_UPDATE の時点で参加していた大会（activities の type 5）。key は application_id、無ければ name。
+export interface Competing {
+  key: string;
+  applicationId: string | null;
+  name: string;
+}
+
+export interface CompetingUpdate {
+  userId: string;
+  receivedAt: Date;
+  sessionId: string;
+  seq: number | null;
+  // その時点で参加していた大会のすべて。空なら参加していない。
+  competings: Competing[];
+}

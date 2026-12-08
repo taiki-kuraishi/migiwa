@@ -1,6 +1,8 @@
 import { Result } from "better-result";
 
 import type {
+  Competing,
+  CompetingUpdate,
   CustomStatus,
   CustomStatusUpdate,
   Game,
@@ -13,6 +15,7 @@ import type {
 } from "./types";
 
 import {
+  competingActivityType,
   customStatusActivityType,
   gameActivityType,
   listeningActivityType,
@@ -115,6 +118,23 @@ export class BasinSqlClient {
       read: (row) => {
         const { activities, ...update } = this.activityUpdate(row);
         return { ...update, customStatuses: this.customStatuses(activities) };
+      },
+    });
+  }
+
+  /**
+   * POST /basin-sql/query/{bucket} で、[from, to) に受けた PRESENCE_UPDATE を、それぞれの時点で参加していた大会
+   * （activities の type 5）とともに (受けた時刻, user) の順にすべて返す。ページは findPresenceUpdates と同じく
+   * たどって読む。
+   */
+  public async findCompetingUpdates(args: { from: Date; to: Date }) {
+    return this.findAllAfter({
+      after: undefined,
+      queryAfter: (after: CompetingUpdate | undefined) =>
+        this.activityUpdatesQuery({ ...args, after }),
+      read: (row) => {
+        const { activities, ...update } = this.activityUpdate(row);
+        return { ...update, competings: this.competings(activities) };
       },
     });
   }
@@ -472,6 +492,42 @@ LIMIT ${pageSize}`;
       return [state];
     });
     return [...new Set(states)].map((state): CustomStatus => ({ state }));
+  }
+
+  /**
+   * Activities のうち type 5 のものを、competing_key ごとに 1 つにして返す。
+   * 1. type 5 でない activity と、name の無い activity は読まない
+   * 2. application_id、無ければ name を competing_key にする
+   * 3. 同じ competing_key の activity は最初の 1 つにまとめる
+   */
+  private competings(activities: unknown[]) {
+    const competings = activities.flatMap((activity): Competing[] => {
+      const name = this.field({ value: activity, key: "name" });
+      const applicationId = this.field({ value: activity, key: "application_id" });
+
+      // Step 1: type 5 でない activity と、name の無い activity は読まない
+      if (
+        this.field({ value: activity, key: "type" }) !== competingActivityType ||
+        typeof name !== "string"
+      ) {
+        return [];
+      }
+
+      // Step 2: application_id、無ければ name を competing_key にする
+      return [
+        {
+          key: typeof applicationId === "string" ? applicationId : name,
+          applicationId: typeof applicationId === "string" ? applicationId : null,
+          name,
+        },
+      ];
+    });
+
+    // Step 3: 同じ competing_key の activity は最初の 1 つにまとめる
+    // 同じ key の activity が 1 つの更新に 2 つあると、同じ主キーの区間を 2 つ開いてしまう。
+    return [...Map.groupBy(competings, (competing) => competing.key).values()].flatMap((same) =>
+      same.slice(0, 1),
+    );
   }
 
   /**
