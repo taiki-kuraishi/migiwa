@@ -12,6 +12,8 @@ import type {
   PresenceUpdate,
   Streaming,
   StreamingUpdate,
+  Watching,
+  WatchingUpdate,
 } from "./types";
 
 import {
@@ -20,6 +22,7 @@ import {
   gameActivityType,
   listeningActivityType,
   streamingActivityType,
+  watchingActivityType,
   pageSize,
   presenceStatuses,
   requestTimeout,
@@ -135,6 +138,23 @@ export class BasinSqlClient {
       read: (row) => {
         const { activities, ...update } = this.activityUpdate(row);
         return { ...update, competings: this.competings(activities) };
+      },
+    });
+  }
+
+  /**
+   * POST /basin-sql/query/{bucket} で、[from, to) に受けた PRESENCE_UPDATE を、それぞれの時点で見ていた作品
+   * （activities の type 3）とともに (受けた時刻, user) の順にすべて返す。ページは findPresenceUpdates と同じく
+   * たどって読む。
+   */
+  public async findWatchingUpdates(args: { from: Date; to: Date }) {
+    return this.findAllAfter({
+      after: undefined,
+      queryAfter: (after: WatchingUpdate | undefined) =>
+        this.activityUpdatesQuery({ ...args, after }),
+      read: (row) => {
+        const { activities, ...update } = this.activityUpdate(row);
+        return { ...update, watchings: this.watchings(activities) };
       },
     });
   }
@@ -526,6 +546,50 @@ LIMIT ${pageSize}`;
     // Step 3: 同じ competing_key の activity は最初の 1 つにまとめる
     // 同じ key の activity が 1 つの更新に 2 つあると、同じ主キーの区間を 2 つ開いてしまう。
     return [...Map.groupBy(competings, (competing) => competing.key).values()].flatMap((same) =>
+      same.slice(0, 1),
+    );
+  }
+
+  /**
+   * Activities のうち type 3 のものを、watching_key ごとに 1 つにして返す。
+   * 1. type 3 でない activity と、name の無い activity は読まない
+   * 2. application_id（無ければ name）と details の組を watching_key にする。details が無ければ application_id
+   *    （無ければ name）だけにする
+   * 3. 同じ watching_key の activity は最初の 1 つにまとめる
+   */
+  private watchings(activities: unknown[]) {
+    const watchings = activities.flatMap((activity): Watching[] => {
+      const name = this.field({ value: activity, key: "name" });
+      const applicationId = this.field({ value: activity, key: "application_id" });
+      const details = this.field({ value: activity, key: "details" });
+      const state = this.field({ value: activity, key: "state" });
+
+      // Step 1: type 3 でない activity と、name の無い activity は読まない
+      if (
+        this.field({ value: activity, key: "type" }) !== watchingActivityType ||
+        typeof name !== "string"
+      ) {
+        return [];
+      }
+
+      // Step 2: application_id（無ければ name）と details の組を watching_key にする。details が無ければ
+      // application_id（無ければ name）だけにする
+      // 区切り文字ではなく JSON の配列にするのは、name や details にどんな文字が入っても組が一意になるため。
+      const app = typeof applicationId === "string" ? applicationId : name;
+      return [
+        {
+          key: typeof details === "string" ? JSON.stringify([app, details]) : app,
+          applicationId: typeof applicationId === "string" ? applicationId : null,
+          name,
+          details: typeof details === "string" ? details : null,
+          state: typeof state === "string" ? state : null,
+        },
+      ];
+    });
+
+    // Step 3: 同じ watching_key の activity は最初の 1 つにまとめる
+    // 同じ key の activity が 1 つの更新に 2 つあると、同じ主キーの区間を 2 つ開いてしまう。
+    return [...Map.groupBy(watchings, (watching) => watching.key).values()].flatMap((same) =>
       same.slice(0, 1),
     );
   }

@@ -20,3 +20,6 @@ export const customStatusActivityType = 4;
 
 // Activity の type のうち、大会への参加（Competing）。
 export const competingActivityType = 5;
+
+// Activity の type のうち、視聴（Watching）。
+export const watchingActivityType = 3;

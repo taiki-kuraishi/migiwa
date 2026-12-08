@@ -7,4 +7,5 @@ export type {
   PresenceStatus,
   PresenceUpdate,
   StreamingUpdate,
+  WatchingUpdate,
 } from "./types";

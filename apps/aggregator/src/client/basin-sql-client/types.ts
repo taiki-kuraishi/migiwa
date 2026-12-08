@@ -92,3 +92,21 @@ export interface CompetingUpdate {
   // その時点で参加していた大会のすべて。空なら参加していない。
   competings: Competing[];
 }
+
+// 1 つの PRESENCE_UPDATE の時点で見ていた作品（activities の type 3）。
+export interface Watching {
+  key: string;
+  applicationId: string | null;
+  name: string;
+  details: string | null;
+  state: string | null;
+}
+
+export interface WatchingUpdate {
+  userId: string;
+  receivedAt: Date;
+  sessionId: string;
+  seq: number | null;
+  // その時点で見ていた作品のすべて。空なら何も見ていない。
+  watchings: Watching[];
+}
