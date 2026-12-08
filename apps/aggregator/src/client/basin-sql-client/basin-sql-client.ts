@@ -60,8 +60,8 @@ export class BasinSqlClient {
   }
 
   /**
-   * POST /basin-sql/query/{bucket} で、[from, to) に受けた GUILD_CREATE を、その時点で offline でなかった user の
-   * presence の一覧とともに受けた時刻の順にすべて返す。ページは findPresenceUpdates と同じくたどって読む。
+   * POST /basin-sql/query/{bucket} で、[from, to) に受けた GUILD_CREATE を、presences に載っている各 user の
+   * その時点の presence とともに受けた時刻の順にすべて返す。ページは findPresenceUpdates と同じくたどって読む。
    */
   public async findPresenceSnapshots(args: { from: Date; to: Date }) {
     return this.findAllAfter({

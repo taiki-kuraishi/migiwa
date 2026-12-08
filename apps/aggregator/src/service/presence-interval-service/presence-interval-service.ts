@@ -48,7 +48,7 @@ export class PresenceIntervalService {
   }
 
   /**
-   * つなぎ直したときの全員の状態を、一覧に無い user を offline にする変化と、一覧の各 user の変化に開く。
+   * つなぎ直したときの全員の状態を、一覧に無い user を offline にする変化と、一覧の各 user の変化の並びにする。
    */
   // 止まっていた間の変化は届かないので、区間はつなぎ直した時刻でそろえる。
   private snapshotUpdates(args: {
