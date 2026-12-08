@@ -11,6 +11,7 @@ import { AggregationRunRepository } from "../../src/repository/aggregation-run-r
 import { PresenceIntervalRepository } from "../../src/repository/presence-interval-repository";
 import { PresenceIntervalService } from "../../src/service/presence-interval-service";
 import { AggregatePresenceUseCase } from "../../src/use-case/aggregate-presence-use-case";
+import { guildCreatesHandler } from "./basin";
 import { createTestDb } from "./db";
 
 const endpoint =
@@ -85,6 +86,7 @@ describe("AggregatePresenceUseCase", () => {
     const db = await createTestDb({ onTestFinished });
     await seedAliceOnline(db);
     basin.use(
+      guildCreatesHandler([]),
       http.post(endpoint, () =>
         rows([
           { user_id: "alice", received_at: "2026-10-19T00:10:00.000Z", status: "offline" },
@@ -143,7 +145,10 @@ describe("AggregatePresenceUseCase", () => {
     // Arrange
     const db = await createTestDb({ onTestFinished });
     await seedAliceOnline(db);
-    basin.use(http.post(endpoint, () => rows([])));
+    basin.use(
+      guildCreatesHandler([]),
+      http.post(endpoint, () => rows([])),
+    );
     await createUseCase(db).execute({ now: new Date("2026-10-19T01:30:00Z"), delayMinutes: 15 });
 
     // Act
@@ -174,6 +179,7 @@ describe("AggregatePresenceUseCase", () => {
       status: "online",
     }));
     basin.use(
+      guildCreatesHandler([]),
       http.post(endpoint, async ({ request }) => {
         const body = await request.text();
         return body.includes("received_at > '2026-10-19T00:00:09.999Z'")
@@ -203,6 +209,7 @@ describe("AggregatePresenceUseCase", () => {
     const now = new Date("2026-10-19T01:30:00Z");
     let overlapped = false;
     basin.use(
+      guildCreatesHandler([]),
       http.post(endpoint, async () => {
         // 最初の実行が処理済みの上限時刻を読んだ後、書く前に、重なった cron が同じ時間を集計し終える。
         if (!overlapped) {
@@ -231,6 +238,52 @@ describe("AggregatePresenceUseCase", () => {
         userId: "alice",
         status: "idle",
         startedAt: new Date("2026-10-19T00:20:00Z"),
+        endedAt: new Date("2026-10-19T01:00:00Z"),
+      },
+    ]);
+  });
+
+  test("つなぎ直したときの GUILD_CREATE に載っていない user は offline にし、載っている user の区間は切らずに続ける", async () => {
+    // Arrange
+    const db = await createTestDb({ onTestFinished });
+    await seedAliceOnline(db);
+    basin.use(
+      guildCreatesHandler([
+        {
+          receivedAt: "2026-10-19T00:30:00.000Z",
+          presences: [{ user: { id: "bob" }, status: "online", activities: [] }],
+        },
+      ]),
+      http.post(endpoint, () =>
+        rows([{ user_id: "bob", received_at: "2026-10-19T00:10:00.000Z", status: "online" }]),
+      ),
+    );
+
+    // Act
+    await createUseCase(db).execute({ now: new Date("2026-10-19T01:30:00Z"), delayMinutes: 15 });
+
+    // Assert
+    expect(
+      await db.query.presenceIntervals.findMany({
+        orderBy: (t, { asc }) => [asc(t.userId), asc(t.startedAt)],
+      }),
+    ).toStrictEqual([
+      {
+        userId: "alice",
+        status: "online",
+        startedAt: new Date("2026-10-18T23:10:00Z"),
+        endedAt: new Date("2026-10-19T00:30:00Z"),
+      },
+      {
+        userId: "alice",
+        status: "offline",
+        startedAt: new Date("2026-10-19T00:30:00Z"),
+        endedAt: new Date("2026-10-19T01:00:00Z"),
+      },
+      {
+        userId: "bob",
+        status: "online",
+        startedAt: new Date("2026-10-19T00:10:00Z"),
         endedAt: new Date("2026-10-19T01:00:00Z"),
       },
     ]);
