@@ -1,4 +1,4 @@
-import type { WatchingUpdate } from "../../client/basin-sql-client";
+import type { GuildSnapshot, WatchingUpdate } from "../../client/basin-sql-client";
 import type { WatchingInterval } from "./types";
 
 import { orderBySeq } from "../../utils/order-by-seq";
@@ -8,10 +8,10 @@ import { orderBySeq } from "../../utils/order-by-seq";
  */
 export class WatchingIntervalService {
   /**
-   * [from, to) の変化を、from で閉じた各 user・作品の区間から順につなぎ、書く区間を返す。from で閉じた区間が
-   * 続くなら、同じ開始時刻で終了時刻を延ばした区間として返す。
+   * [from, to) の変化とつなぎ直したときの全員の状態を、from で閉じた各 user・作品の区間から順につなぎ、
+   * 書く区間を返す。from で閉じた区間が続くなら、同じ開始時刻で終了時刻を延ばした区間として返す。
    * 1. From で閉じた区間は、event が無ければその作品を見続けているとみなして開いておく
-   * 2. 変化を時刻の順にたどり、消えた作品の区間を閉じ、現れた作品の区間を開く
+   * 2. 変化と全員の状態を時刻の順にたどり、消えた作品の区間を閉じ、現れた作品の区間を開く
    * 3. 開いている区間を to で閉じる
    */
   public connect(args: {
@@ -19,18 +19,28 @@ export class WatchingIntervalService {
     to: Date;
     closedAtFrom: WatchingInterval[];
     updates: WatchingUpdate[];
+    snapshots: GuildSnapshot<WatchingUpdate>[];
   }) {
     const closed: WatchingInterval[] = [];
 
     // Step 1: From で閉じた区間は、event が無ければその作品を見続けているとみなして開いておく
     const open = Map.groupBy(args.closedAtFrom, (interval) => interval.userId);
 
-    // Step 2: 変化を時刻の順にたどり、消えた作品の区間を閉じ、現れた作品の区間を開く
-    const updates = orderBySeq(
-      args.updates.toSorted((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime()),
+    // Step 2: 変化と全員の状態を時刻の順にたどり、消えた作品の区間を閉じ、現れた作品の区間を開く
+    const events = orderBySeq(
+      [...args.updates, ...args.snapshots].toSorted(
+        (a, b) => a.receivedAt.getTime() - b.receivedAt.getTime(),
+      ),
     );
-    for (const update of updates) {
-      open.set(update.userId, this.apply({ open: open.get(update.userId) ?? [], closed, update }));
+    for (const event of events) {
+      const updates =
+        "updates" in event ? this.snapshotUpdates({ open, snapshot: event }) : [event];
+      for (const update of updates) {
+        open.set(
+          update.userId,
+          this.apply({ open: open.get(update.userId) ?? [], closed, update }),
+        );
+      }
     }
 
     // Step 3: 開いている区間を to で閉じる
@@ -38,6 +48,29 @@ export class WatchingIntervalService {
       closed.push({ ...interval, endedAt: args.to });
     }
     return closed;
+  }
+
+  /**
+   * つなぎ直したときの全員の状態を、一覧に無い user の作品をすべて閉じる変化と、一覧の各 user の変化の並びにする。
+   */
+  // 止まっていた間の変化は届かないので、区間はつなぎ直した時刻でそろえる。
+  private snapshotUpdates(args: {
+    open: Map<string, WatchingInterval[]>;
+    snapshot: GuildSnapshot<WatchingUpdate>;
+  }) {
+    const listed = new Set(args.snapshot.updates.map((update) => update.userId));
+    return [
+      ...[...args.open.keys()]
+        .filter((userId) => !listed.has(userId))
+        .map((userId): WatchingUpdate => ({
+          userId,
+          receivedAt: args.snapshot.receivedAt,
+          sessionId: args.snapshot.sessionId,
+          seq: args.snapshot.seq,
+          watchings: [],
+        })),
+      ...args.snapshot.updates,
+    ];
   }
 
   /**

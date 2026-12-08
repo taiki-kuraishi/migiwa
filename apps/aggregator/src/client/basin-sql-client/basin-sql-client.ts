@@ -64,12 +64,7 @@ export class BasinSqlClient {
    * その時点の presence とともに受けた時刻の順にすべて返す。ページは findPresenceUpdates と同じくたどって読む。
    */
   public async findPresenceSnapshots(args: { from: Date; to: Date }) {
-    return this.findAllAfter({
-      after: undefined,
-      queryAfter: (after: GuildSnapshot<PresenceUpdate> | undefined) =>
-        this.guildSnapshotsQuery({ ...args, after }),
-      read: (row) => this.guildSnapshot({ row, read: (presence) => this.presenceUpdate(presence) }),
-    });
+    return this.findSnapshots({ ...args, read: (row) => this.presenceUpdate(row) });
   }
 
   /**
@@ -81,6 +76,20 @@ export class BasinSqlClient {
     return this.findAllAfter({
       after: undefined,
       queryAfter: (after: GameUpdate | undefined) => this.activityUpdatesQuery({ ...args, after }),
+      read: (row) => {
+        const { activities, ...update } = this.activityUpdate(row);
+        return { ...update, games: this.games(activities) };
+      },
+    });
+  }
+
+  /**
+   * POST /basin-sql/query/{bucket} で、[from, to) に受けた GUILD_CREATE を、presences に載っている各 user がその時点で
+   * 遊んでいたゲーム（activities の type 0）とともに受けた時刻の順にすべて返す。
+   */
+  public async findGameSnapshots(args: { from: Date; to: Date }) {
+    return this.findSnapshots({
+      ...args,
       read: (row) => {
         const { activities, ...update } = this.activityUpdate(row);
         return { ...update, games: this.games(activities) };
@@ -106,6 +115,20 @@ export class BasinSqlClient {
   }
 
   /**
+   * POST /basin-sql/query/{bucket} で、[from, to) に受けた GUILD_CREATE を、presences に載っている各 user がその時点で
+   * 聴いていた曲（activities の type 2）とともに受けた時刻の順にすべて返す。
+   */
+  public async findListeningSnapshots(args: { from: Date; to: Date }) {
+    return this.findSnapshots({
+      ...args,
+      read: (row) => {
+        const { activities, ...update } = this.activityUpdate(row);
+        return { ...update, listenings: this.listenings(activities) };
+      },
+    });
+  }
+
+  /**
    * POST /basin-sql/query/{bucket} で、[from, to) に受けた PRESENCE_UPDATE を、それぞれの時点で続けていた配信
    * （activities の type 1）とともに (受けた時刻, user) の順にすべて返す。ページは findPresenceUpdates と同じく
    * たどって読む。
@@ -115,6 +138,20 @@ export class BasinSqlClient {
       after: undefined,
       queryAfter: (after: StreamingUpdate | undefined) =>
         this.activityUpdatesQuery({ ...args, after }),
+      read: (row) => {
+        const { activities, ...update } = this.activityUpdate(row);
+        return { ...update, streamings: this.streamings(activities) };
+      },
+    });
+  }
+
+  /**
+   * POST /basin-sql/query/{bucket} で、[from, to) に受けた GUILD_CREATE を、presences に載っている各 user がその時点で
+   * 続けていた配信（activities の type 1）とともに受けた時刻の順にすべて返す。
+   */
+  public async findStreamingSnapshots(args: { from: Date; to: Date }) {
+    return this.findSnapshots({
+      ...args,
       read: (row) => {
         const { activities, ...update } = this.activityUpdate(row);
         return { ...update, streamings: this.streamings(activities) };
@@ -140,6 +177,20 @@ export class BasinSqlClient {
   }
 
   /**
+   * POST /basin-sql/query/{bucket} で、[from, to) に受けた GUILD_CREATE を、presences に載っている各 user がその時点で
+   * 出していたカスタムステータス（activities の type 4）とともに受けた時刻の順にすべて返す。
+   */
+  public async findCustomStatusSnapshots(args: { from: Date; to: Date }) {
+    return this.findSnapshots({
+      ...args,
+      read: (row) => {
+        const { activities, ...update } = this.activityUpdate(row);
+        return { ...update, customStatuses: this.customStatuses(activities) };
+      },
+    });
+  }
+
+  /**
    * POST /basin-sql/query/{bucket} で、[from, to) に受けた PRESENCE_UPDATE を、それぞれの時点で参加していた大会
    * （activities の type 5）とともに (受けた時刻, user) の順にすべて返す。ページは findPresenceUpdates と同じく
    * たどって読む。
@@ -149,6 +200,20 @@ export class BasinSqlClient {
       after: undefined,
       queryAfter: (after: CompetingUpdate | undefined) =>
         this.activityUpdatesQuery({ ...args, after }),
+      read: (row) => {
+        const { activities, ...update } = this.activityUpdate(row);
+        return { ...update, competings: this.competings(activities) };
+      },
+    });
+  }
+
+  /**
+   * POST /basin-sql/query/{bucket} で、[from, to) に受けた GUILD_CREATE を、presences に載っている各 user がその時点で
+   * 参加していた大会（activities の type 5）とともに受けた時刻の順にすべて返す。
+   */
+  public async findCompetingSnapshots(args: { from: Date; to: Date }) {
+    return this.findSnapshots({
+      ...args,
       read: (row) => {
         const { activities, ...update } = this.activityUpdate(row);
         return { ...update, competings: this.competings(activities) };
@@ -170,6 +235,33 @@ export class BasinSqlClient {
         const { activities, ...update } = this.activityUpdate(row);
         return { ...update, watchings: this.watchings(activities) };
       },
+    });
+  }
+
+  /**
+   * POST /basin-sql/query/{bucket} で、[from, to) に受けた GUILD_CREATE を、presences に載っている各 user がその時点で
+   * 見ていた作品（activities の type 3）とともに受けた時刻の順にすべて返す。
+   */
+  public async findWatchingSnapshots(args: { from: Date; to: Date }) {
+    return this.findSnapshots({
+      ...args,
+      read: (row) => {
+        const { activities, ...update } = this.activityUpdate(row);
+        return { ...update, watchings: this.watchings(activities) };
+      },
+    });
+  }
+
+  /**
+   * POST /basin-sql/query/{bucket} で、[from, to) に受けた GUILD_CREATE を、presences の 1 人ずつを read で読んだ
+   * 一覧とともに受けた時刻の順にすべて返す。ページは findPresenceUpdates と同じくたどって読む。
+   */
+  private async findSnapshots<T>(args: { from: Date; to: Date; read: (row: unknown) => T }) {
+    return this.findAllAfter({
+      after: undefined,
+      queryAfter: (after: GuildSnapshot<T> | undefined) =>
+        this.guildSnapshotsQuery({ from: args.from, to: args.to, after }),
+      read: (row) => this.guildSnapshot({ row, read: args.read }),
     });
   }
 

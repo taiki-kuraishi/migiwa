@@ -31,6 +31,7 @@ describe("CustomStatusIntervalService の connect", () => {
         update("2026-10-19T00:30:00Z", ["休憩"], 2),
         update("2026-10-19T00:40:00Z", [], 3),
       ],
+      snapshots: [],
     });
 
     // Assert
@@ -65,6 +66,7 @@ describe("CustomStatusIntervalService の connect", () => {
       to,
       closedAtFrom: [{ ...interval, endedAt: from }],
       updates: [update("2026-10-19T00:05:00Z", ["作業中"], 0)],
+      snapshots: [],
     });
 
     // Assert

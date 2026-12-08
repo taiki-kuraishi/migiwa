@@ -44,6 +44,7 @@ describe("GameIntervalService の connect", () => {
         },
       ],
       updates: [update("2026-10-19T00:10:00Z", [valorant]), update("2026-10-19T00:20:00Z", [], 1)],
+      snapshots: [],
     });
 
     // Assert
@@ -74,6 +75,7 @@ describe("GameIntervalService の connect", () => {
         update("2026-10-19T00:20:00Z", [{ ...valorant, name: "ヴァロラント" }, wallpaper], 1),
         update("2026-10-19T00:30:00Z", [wallpaper], 2),
       ],
+      snapshots: [],
     });
 
     // Assert
@@ -112,6 +114,7 @@ describe("GameIntervalService の connect", () => {
         update("2026-10-19T00:10:00Z", [], 2),
         update("2026-10-19T00:10:00Z", [valorant], 1),
       ],
+      snapshots: [],
     });
 
     // Assert

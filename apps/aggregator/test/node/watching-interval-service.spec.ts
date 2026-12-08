@@ -54,6 +54,7 @@ describe("WatchingIntervalService の connect", () => {
         },
       ],
       updates: [update("2026-10-19T00:10:00Z", [episode1]), update("2026-10-19T00:20:00Z", [], 1)],
+      snapshots: [],
     });
 
     // Assert
@@ -85,6 +86,7 @@ describe("WatchingIntervalService の connect", () => {
         update("2026-10-19T00:20:00Z", [{ ...episode1, state: "Live" }, party], 1),
         update("2026-10-19T00:30:00Z", [episode2, party], 2),
       ],
+      snapshots: [],
     });
 
     // Assert
@@ -135,6 +137,7 @@ describe("WatchingIntervalService の connect", () => {
         update("2026-10-19T00:10:00Z", [], 2),
         update("2026-10-19T00:10:00Z", [episode1], 1),
       ],
+      snapshots: [],
     });
 
     // Assert
