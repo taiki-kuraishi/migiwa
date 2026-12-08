@@ -124,4 +124,84 @@ describe("AggregateStreamingUseCase", () => {
       }),
     ).toMatchObject({ processedUntil: new Date("2026-10-19T02:00:00Z") });
   });
+
+  test("同じ url の配信でも、ゲーム（state）が替わると区間を切る", async () => {
+    // Arrange
+    const db = await createTestDb({ onTestFinished });
+    basin.use(
+      http.post(endpoint, () =>
+        rows([
+          {
+            received_at: "2026-10-19T00:10:00.000Z",
+            activities: [{ ...twitch, state: "Apex Legends" }],
+          },
+          {
+            received_at: "2026-10-19T00:40:00.000Z",
+            activities: [{ ...twitch, state: "VALORANT" }],
+          },
+        ]),
+      ),
+    );
+
+    // Act
+    await createUseCase(db).execute({ now: new Date("2026-10-19T01:30:00Z"), delayMinutes: 15 });
+
+    // Assert
+    expect(
+      await db.query.streamingIntervals.findMany({ orderBy: (t, { asc }) => [asc(t.startedAt)] }),
+    ).toStrictEqual([
+      {
+        userId: "alice",
+        streamingKey: '["https://www.twitch.tv/alice","Apex Legends"]',
+        url: "https://www.twitch.tv/alice",
+        name: "Twitch",
+        details: "ランク回す",
+        startedAt: new Date("2026-10-19T00:10:00Z"),
+        endedAt: new Date("2026-10-19T00:40:00Z"),
+      },
+      {
+        userId: "alice",
+        streamingKey: '["https://www.twitch.tv/alice","VALORANT"]',
+        url: "https://www.twitch.tv/alice",
+        name: "Twitch",
+        details: "ランク回す",
+        startedAt: new Date("2026-10-19T00:40:00Z"),
+        endedAt: new Date("2026-10-19T01:00:00Z"),
+      },
+    ]);
+  });
+
+  test("state の無い配信は url だけを key にして、次の回で同じ url が来れば前の区間を続ける", async () => {
+    // Arrange
+    const db = await createTestDb({ onTestFinished });
+    basin.use(
+      http.post(endpoint, () =>
+        rows([{ received_at: "2026-10-19T00:10:00.000Z", activities: [twitch] }]),
+      ),
+    );
+    await createUseCase(db).execute({ now: new Date("2026-10-19T01:30:00Z"), delayMinutes: 15 });
+    basin.use(
+      http.post(endpoint, () =>
+        rows([
+          { received_at: "2026-10-19T01:10:00.000Z", activities: [{ ...twitch, details: "雑談" }] },
+        ]),
+      ),
+    );
+
+    // Act
+    await createUseCase(db).execute({ now: new Date("2026-10-19T02:30:00Z"), delayMinutes: 15 });
+
+    // Assert
+    expect(await db.query.streamingIntervals.findMany()).toStrictEqual([
+      {
+        userId: "alice",
+        streamingKey: "https://www.twitch.tv/alice",
+        url: "https://www.twitch.tv/alice",
+        name: "Twitch",
+        details: "ランク回す",
+        startedAt: new Date("2026-10-19T00:10:00Z"),
+        endedAt: new Date("2026-10-19T02:00:00Z"),
+      },
+    ]);
+  });
 });
