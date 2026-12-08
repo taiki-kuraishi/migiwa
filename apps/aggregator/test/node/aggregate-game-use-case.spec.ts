@@ -9,6 +9,7 @@ import { AggregationRunRepository } from "../../src/repository/aggregation-run-r
 import { GameIntervalRepository } from "../../src/repository/game-interval-repository";
 import { GameIntervalService } from "../../src/service/game-interval-service";
 import { AggregateGameUseCase } from "../../src/use-case/aggregate-game-use-case";
+import { guildCreatesHandler } from "./basin";
 import { createTestDb } from "./db";
 
 const endpoint =
@@ -75,6 +76,7 @@ describe("AggregateGameUseCase", () => {
     // Arrange
     const db = await createTestDb({ onTestFinished });
     basin.use(
+      guildCreatesHandler([]),
       http.post(endpoint, () =>
         rows([
           {
@@ -86,7 +88,10 @@ describe("AggregateGameUseCase", () => {
       ),
     );
     await createUseCase(db).execute({ now: new Date("2026-10-19T01:30:00Z"), delayMinutes: 15 });
-    basin.use(http.post(endpoint, () => rows([])));
+    basin.use(
+      guildCreatesHandler([]),
+      http.post(endpoint, () => rows([])),
+    );
 
     // Act
     const result = await createUseCase(db).execute({
@@ -137,6 +142,7 @@ describe("AggregateGameUseCase", () => {
       activities: [valorantRich],
     }));
     basin.use(
+      guildCreatesHandler([]),
       http.post(endpoint, async ({ request }) => {
         const body = await request.text();
         return body.includes("received_at > '2026-10-19T00:00:09.999Z'")
@@ -166,6 +172,7 @@ describe("AggregateGameUseCase", () => {
     // Arrange
     const db = await createTestDb({ onTestFinished });
     basin.use(
+      guildCreatesHandler([]),
       http.post(endpoint, () =>
         HttpResponse.json({
           success: true,
@@ -195,5 +202,41 @@ describe("AggregateGameUseCase", () => {
     expect(result).toMatchObject({ error: { _tag: "BasinSqlResponseError" } });
     expect(await db.query.gameIntervals.findMany()).toStrictEqual([]);
     expect(await db.query.aggregationRuns.findMany()).toStrictEqual([]);
+  });
+
+  test("つなぎ直したときの GUILD_CREATE に載っている user の区間は切らずに続け、載っていない user の区間は閉じる", async () => {
+    // Arrange
+    const db = await createTestDb({ onTestFinished });
+    basin.use(
+      guildCreatesHandler([
+        {
+          receivedAt: "2026-10-19T00:20:00.000Z",
+          presences: [{ user: { id: "alice" }, status: "online", activities: [valorantMinimal] }],
+        },
+        {
+          receivedAt: "2026-10-19T00:40:00.000Z",
+          presences: [{ user: { id: "bob" }, status: "online", activities: [] }],
+        },
+      ]),
+      http.post(endpoint, () =>
+        rows([{ received_at: "2026-10-19T00:10:00.000Z", activities: [valorantMinimal] }]),
+      ),
+    );
+
+    // Act
+    await createUseCase(db).execute({ now: new Date("2026-10-19T01:30:00Z"), delayMinutes: 15 });
+
+    // Assert
+    expect(await db.query.gameIntervals.findMany()).toStrictEqual([
+      {
+        userId: "alice",
+        gameKey: "700136079562375258",
+        applicationId: "700136079562375258",
+        officialGameId: "1443350165678198935",
+        name: "VALORANT",
+        startedAt: new Date("2026-10-19T00:10:00Z"),
+        endedAt: new Date("2026-10-19T00:40:00Z"),
+      },
+    ]);
   });
 });

@@ -9,6 +9,7 @@ import { AggregationRunRepository } from "../../src/repository/aggregation-run-r
 import { CustomStatusIntervalRepository } from "../../src/repository/custom-status-interval-repository";
 import { CustomStatusIntervalService } from "../../src/service/custom-status-interval-service";
 import { AggregateCustomStatusUseCase } from "../../src/use-case/aggregate-custom-status-use-case";
+import { guildCreatesHandler } from "./basin";
 import { createTestDb } from "./db";
 
 const endpoint =
@@ -66,6 +67,7 @@ describe("AggregateCustomStatusUseCase", () => {
     // Arrange
     const db = await createTestDb({ onTestFinished });
     basin.use(
+      guildCreatesHandler([]),
       http.post(endpoint, () =>
         rows([
           { received_at: "2026-10-19T00:10:00.000Z", activities: [working, emojiOnly, twitch] },
@@ -73,7 +75,10 @@ describe("AggregateCustomStatusUseCase", () => {
       ),
     );
     await createUseCase(db).execute({ now: new Date("2026-10-19T01:30:00Z"), delayMinutes: 15 });
-    basin.use(http.post(endpoint, () => rows([])));
+    basin.use(
+      guildCreatesHandler([]),
+      http.post(endpoint, () => rows([])),
+    );
 
     // Act
     const result = await createUseCase(db).execute({
@@ -99,5 +104,38 @@ describe("AggregateCustomStatusUseCase", () => {
         where: (t, { eq }) => eq(t.name, "custom_status_intervals"),
       }),
     ).toMatchObject({ processedUntil: new Date("2026-10-19T02:00:00Z") });
+  });
+
+  test("つなぎ直したときの GUILD_CREATE に載っている user の区間は切らずに続け、載っていない user の区間は閉じる", async () => {
+    // Arrange
+    const db = await createTestDb({ onTestFinished });
+    basin.use(
+      guildCreatesHandler([
+        {
+          receivedAt: "2026-10-19T00:20:00.000Z",
+          presences: [{ user: { id: "alice" }, status: "online", activities: [working] }],
+        },
+        {
+          receivedAt: "2026-10-19T00:40:00.000Z",
+          presences: [{ user: { id: "bob" }, status: "online", activities: [] }],
+        },
+      ]),
+      http.post(endpoint, () =>
+        rows([{ received_at: "2026-10-19T00:10:00.000Z", activities: [working] }]),
+      ),
+    );
+
+    // Act
+    await createUseCase(db).execute({ now: new Date("2026-10-19T01:30:00Z"), delayMinutes: 15 });
+
+    // Assert
+    expect(await db.query.customStatusIntervals.findMany()).toStrictEqual([
+      {
+        userId: "alice",
+        state: "作業中",
+        startedAt: new Date("2026-10-19T00:10:00Z"),
+        endedAt: new Date("2026-10-19T00:40:00Z"),
+      },
+    ]);
   });
 });

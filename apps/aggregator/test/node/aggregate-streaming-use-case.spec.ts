@@ -9,6 +9,7 @@ import { AggregationRunRepository } from "../../src/repository/aggregation-run-r
 import { StreamingIntervalRepository } from "../../src/repository/streaming-interval-repository";
 import { StreamingIntervalService } from "../../src/service/streaming-interval-service";
 import { AggregateStreamingUseCase } from "../../src/use-case/aggregate-streaming-use-case";
+import { guildCreatesHandler } from "./basin";
 import { createTestDb } from "./db";
 
 const endpoint =
@@ -71,6 +72,7 @@ describe("AggregateStreamingUseCase", () => {
     // Arrange
     const db = await createTestDb({ onTestFinished });
     basin.use(
+      guildCreatesHandler([]),
       http.post(endpoint, () =>
         rows([
           { received_at: "2026-10-19T00:10:00.000Z", activities: [twitch, spotify] },
@@ -82,7 +84,10 @@ describe("AggregateStreamingUseCase", () => {
       ),
     );
     await createUseCase(db).execute({ now: new Date("2026-10-19T01:30:00Z"), delayMinutes: 15 });
-    basin.use(http.post(endpoint, () => rows([])));
+    basin.use(
+      guildCreatesHandler([]),
+      http.post(endpoint, () => rows([])),
+    );
 
     // Act
     const result = await createUseCase(db).execute({
@@ -129,6 +134,7 @@ describe("AggregateStreamingUseCase", () => {
     // Arrange
     const db = await createTestDb({ onTestFinished });
     basin.use(
+      guildCreatesHandler([]),
       http.post(endpoint, () =>
         rows([
           {
@@ -175,12 +181,14 @@ describe("AggregateStreamingUseCase", () => {
     // Arrange
     const db = await createTestDb({ onTestFinished });
     basin.use(
+      guildCreatesHandler([]),
       http.post(endpoint, () =>
         rows([{ received_at: "2026-10-19T00:10:00.000Z", activities: [twitch] }]),
       ),
     );
     await createUseCase(db).execute({ now: new Date("2026-10-19T01:30:00Z"), delayMinutes: 15 });
     basin.use(
+      guildCreatesHandler([]),
       http.post(endpoint, () =>
         rows([
           { received_at: "2026-10-19T01:10:00.000Z", activities: [{ ...twitch, details: "雑談" }] },
@@ -201,6 +209,42 @@ describe("AggregateStreamingUseCase", () => {
         details: "ランク回す",
         startedAt: new Date("2026-10-19T00:10:00Z"),
         endedAt: new Date("2026-10-19T02:00:00Z"),
+      },
+    ]);
+  });
+
+  test("つなぎ直したときの GUILD_CREATE に載っている user の区間は切らずに続け、載っていない user の区間は閉じる", async () => {
+    // Arrange
+    const db = await createTestDb({ onTestFinished });
+    basin.use(
+      guildCreatesHandler([
+        {
+          receivedAt: "2026-10-19T00:20:00.000Z",
+          presences: [{ user: { id: "alice" }, status: "online", activities: [twitch] }],
+        },
+        {
+          receivedAt: "2026-10-19T00:40:00.000Z",
+          presences: [{ user: { id: "bob" }, status: "online", activities: [] }],
+        },
+      ]),
+      http.post(endpoint, () =>
+        rows([{ received_at: "2026-10-19T00:10:00.000Z", activities: [twitch] }]),
+      ),
+    );
+
+    // Act
+    await createUseCase(db).execute({ now: new Date("2026-10-19T01:30:00Z"), delayMinutes: 15 });
+
+    // Assert
+    expect(await db.query.streamingIntervals.findMany()).toStrictEqual([
+      {
+        userId: "alice",
+        streamingKey: "https://www.twitch.tv/alice",
+        url: "https://www.twitch.tv/alice",
+        name: "Twitch",
+        details: "ランク回す",
+        startedAt: new Date("2026-10-19T00:10:00Z"),
+        endedAt: new Date("2026-10-19T00:40:00Z"),
       },
     ]);
   });

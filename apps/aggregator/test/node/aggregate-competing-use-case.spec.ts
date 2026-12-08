@@ -10,6 +10,7 @@ import { AggregationRunRepository } from "../../src/repository/aggregation-run-r
 import { CompetingIntervalRepository } from "../../src/repository/competing-interval-repository";
 import { CompetingIntervalService } from "../../src/service/competing-interval-service";
 import { AggregateCompetingUseCase } from "../../src/use-case/aggregate-competing-use-case";
+import { guildCreatesHandler } from "./basin";
 import { createTestDb } from "./db";
 
 const endpoint =
@@ -65,6 +66,7 @@ describe("AggregateCompetingUseCase", () => {
     // Arrange
     const db = await createTestDb({ onTestFinished });
     basin.use(
+      guildCreatesHandler([]),
       http.post(endpoint, () =>
         rows([
           { received_at: "2026-10-19T00:10:00.000Z", activities: [arena, valorant] },
@@ -73,7 +75,10 @@ describe("AggregateCompetingUseCase", () => {
       ),
     );
     await createUseCase(db).execute({ now: new Date("2026-10-19T01:30:00Z"), delayMinutes: 15 });
-    basin.use(http.post(endpoint, () => rows([])));
+    basin.use(
+      guildCreatesHandler([]),
+      http.post(endpoint, () => rows([])),
+    );
 
     // Act
     const result = await createUseCase(db).execute({
@@ -132,6 +137,7 @@ describe("AggregateCompetingUseCase", () => {
         ('alice', '2026-10-19T00:30:00.000Z', 'session', 1, '{"activities":[${JSON.stringify(arena)}]}');
     `);
     basin.use(
+      guildCreatesHandler([]),
       http.post(endpoint, async ({ request }) => {
         const body = await request.json();
 
@@ -163,12 +169,14 @@ describe("AggregateCompetingUseCase", () => {
     // Arrange
     const db = await createTestDb({ onTestFinished });
     basin.use(
+      guildCreatesHandler([]),
       http.post(endpoint, () =>
         rows([{ received_at: "2026-10-19T00:10:00.000Z", activities: [arena] }]),
       ),
     );
     await createUseCase(db).execute({ now: new Date("2026-10-19T01:30:00Z"), delayMinutes: 15 });
     basin.use(
+      guildCreatesHandler([]),
       http.post(endpoint, () =>
         HttpResponse.json(
           { success: false, errors: [{ code: 1, message: "down" }] },
@@ -197,6 +205,41 @@ describe("AggregateCompetingUseCase", () => {
     ]);
     expect(await db.query.aggregationRuns.findMany()).toMatchObject([
       { name: "competing_intervals", processedUntil: new Date("2026-10-19T01:00:00Z") },
+    ]);
+  });
+
+  test("つなぎ直したときの GUILD_CREATE に載っている user の区間は切らずに続け、載っていない user の区間は閉じる", async () => {
+    // Arrange
+    const db = await createTestDb({ onTestFinished });
+    basin.use(
+      guildCreatesHandler([
+        {
+          receivedAt: "2026-10-19T00:20:00.000Z",
+          presences: [{ user: { id: "alice" }, status: "online", activities: [arena] }],
+        },
+        {
+          receivedAt: "2026-10-19T00:40:00.000Z",
+          presences: [{ user: { id: "bob" }, status: "online", activities: [] }],
+        },
+      ]),
+      http.post(endpoint, () =>
+        rows([{ received_at: "2026-10-19T00:10:00.000Z", activities: [arena] }]),
+      ),
+    );
+
+    // Act
+    await createUseCase(db).execute({ now: new Date("2026-10-19T01:30:00Z"), delayMinutes: 15 });
+
+    // Assert
+    expect(await db.query.competingIntervals.findMany()).toStrictEqual([
+      {
+        userId: "alice",
+        competingKey: "1234567890",
+        applicationId: "1234567890",
+        name: "Arena World Champions",
+        startedAt: new Date("2026-10-19T00:10:00Z"),
+        endedAt: new Date("2026-10-19T00:40:00Z"),
+      },
     ]);
   });
 });
