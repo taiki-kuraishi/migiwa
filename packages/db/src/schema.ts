@@ -136,3 +136,26 @@ export const competingIntervals = sqliteTable(
     index("competing_intervals_ended_at_idx").on(t.endedAt),
   ],
 );
+
+// 各 user が各作品を見ていた区間 [started_at, ended_at)。PRESENCE_UPDATE の activities に type 3 が現れた時刻で
+// 開き、消えたか作品（details）が変わった時刻で閉じる。
+// watching_key は application_id（無ければ name）と details の組。details が無ければ application_id（無ければ name）
+// だけにする。application_id を主キーにしないのは、NULL だと SQLite の主キーが一意にならないため。
+export const watchingIntervals = sqliteTable(
+  "watching_intervals",
+  {
+    userId: text("user_id").notNull(),
+    watchingKey: text("watching_key").notNull(),
+    applicationId: text("application_id"),
+    name: text("name").notNull(),
+    details: text("details"),
+    // 区間を開いたときの値を残す。
+    state: text("state"),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+    endedAt: integer("ended_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.watchingKey, t.startedAt] }),
+    index("watching_intervals_ended_at_idx").on(t.endedAt),
+  ],
+);
