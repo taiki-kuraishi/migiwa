@@ -4,7 +4,7 @@ import type { StreamingInterval } from "./types";
 import { orderBySeq } from "../../utils/order-by-seq";
 
 /**
- * 各 user の配信の変化を、配信が現れた時刻と消えた時刻で切った区間につなぐ。
+ * 各 user の配信の変化を、配信が現れた時刻と消えた（ほかのゲームに変わった）時刻で切った区間につなぐ。
  */
 export class StreamingIntervalService {
   /**
@@ -62,7 +62,7 @@ export class StreamingIntervalService {
     }
 
     // Step 2: 開いていない配信の区間を、変化の時刻から開く
-    // 続いている配信は、タイトルが変わっても区間を切らず、開いたときの値を残す。
+    // 同じチャンネルで同じゲームを続けている配信は、タイトルが変わっても区間を切らず、開いたときの値を残す。
     return [
       ...args.open.filter((interval) => playing.has(interval.streamingKey)),
       ...args.update.streamings
