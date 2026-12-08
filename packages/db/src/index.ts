@@ -1,5 +1,6 @@
 export {
   aggregationRuns,
+  competingIntervals,
   customStatusIntervals,
   gameIntervals,
   listeningIntervals,

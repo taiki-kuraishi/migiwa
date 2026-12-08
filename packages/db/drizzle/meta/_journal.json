@@ -43,6 +43,13 @@
       "when": 1793426864102,
       "tag": "0005_create_custom_status_intervals",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796614369606,
+      "tag": "0006_create_competing_intervals",
+      "breakpoints": true
     }
   ]
 }
