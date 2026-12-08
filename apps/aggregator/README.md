@@ -5,16 +5,16 @@ database of `@migiwa/db` on an hourly cron.
 
 ## Responsibilities
 
-- Implements: reading `PRESENCE_UPDATE`, and `GUILD_CREATE` as every member's state when the bot
-  reconnects, from Basin SQL, the database connection and repositories, writing each user's
-  presence as intervals (`online`, `idle`, `dnd`, `offline`) to `presence_intervals`, cut where
-  the status changes, the games each user played (`activities` of type 0) as intervals to
-  `game_intervals`, the tracks each user listened to (`activities` of type 2) as intervals to
-  `listening_intervals`, the streams each user ran (`activities` of type 1) as intervals to
-  `streaming_intervals`, the custom status text each user showed (`activities` of type 4,
-  skipping emoji-only ones) as intervals to `custom_status_intervals`, and the competitions each
-  user took part in (`activities` of type 5) as intervals to `competing_intervals`, each cut where
-  it appears or disappears.
+- Implements: reading `PRESENCE_UPDATE`, and the `GUILD_CREATE` of each Gateway connection (unless
+  `large`) as every member's state, from Basin SQL, the database connection and repositories,
+  writing each user's presence as intervals (`online`, `idle`, `dnd`, `offline`) to
+  `presence_intervals`, cut where the status changes, the games each user played (`activities` of
+  type 0) as intervals to `game_intervals`, the tracks each user listened to (`activities` of
+  type 2) as intervals to `listening_intervals`, the streams each user ran (`activities` of type 1)
+  as intervals to `streaming_intervals`, the custom status text each user showed (`activities` of
+  type 4, skipping emoji-only ones) as intervals to `custom_status_intervals`, and the
+  competitions each user took part in (`activities` of type 5) as intervals to
+  `competing_intervals`, each cut where it appears or disappears.
 - Does not implement: the schema or migrations (`@migiwa/db`), totals per day or hour
   (the API sums the intervals in SQL), serving the aggregates (REST / MCP), or recomputing hours
   already aggregated. An event that reaches Basin after its hour was aggregated is never used.
