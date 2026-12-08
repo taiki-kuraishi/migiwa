@@ -7,6 +7,7 @@ import type {
   CustomStatusUpdate,
   Game,
   GameUpdate,
+  GuildSnapshot,
   Listening,
   ListeningUpdate,
   PresenceUpdate,
@@ -55,6 +56,19 @@ export class BasinSqlClient {
       queryAfter: (after: PresenceUpdate | undefined) =>
         this.presenceUpdatesQuery({ ...args, after }),
       read: (row) => this.presenceUpdate(row),
+    });
+  }
+
+  /**
+   * POST /basin-sql/query/{bucket} で、[from, to) に受けた GUILD_CREATE を、その時点で offline でなかった user の
+   * presence の一覧とともに受けた時刻の順にすべて返す。ページは findPresenceUpdates と同じくたどって読む。
+   */
+  public async findPresenceSnapshots(args: { from: Date; to: Date }) {
+    return this.findAllAfter({
+      after: undefined,
+      queryAfter: (after: GuildSnapshot<PresenceUpdate> | undefined) =>
+        this.guildSnapshotsQuery({ ...args, after }),
+      read: (row) => this.guildSnapshot({ row, read: (presence) => this.presenceUpdate(presence) }),
     });
   }
 
@@ -241,10 +255,11 @@ export class BasinSqlClient {
    */
   private presenceUpdatesQuery(args: { from: Date; to: Date; after: PresenceUpdate | undefined }) {
     const status = "json_get_str(payload, 'status')";
-    return `${this.rankedUpdatesQuery(args)}
+    return `${this.rankedUpdatesQuery({ ...args, type: "PRESENCE_UPDATE" })}
 SELECT DISTINCT user_id, received_at, ${status} AS status, session_id, seq
 FROM ranked_updates
 WHERE (seq IS NULL OR dispatch_copy = 1)
+  AND user_id IS NOT NULL
   AND ${status} IN (${presenceStatuses.map((known) => this.literal(known)).join(", ")})
   ${this.afterCondition(
     args.after && [
@@ -269,10 +284,11 @@ LIMIT ${pageSize}`;
     to: Date;
     after: { receivedAt: Date; userId: string; sessionId: string; seq: number | null } | undefined;
   }) {
-    return `${this.rankedUpdatesQuery(args)}
+    return `${this.rankedUpdatesQuery({ ...args, type: "PRESENCE_UPDATE" })}
 SELECT user_id, received_at, session_id, seq, payload
 FROM ranked_updates
 WHERE (seq IS NULL OR dispatch_copy = 1)
+  AND user_id IS NOT NULL
   ${this.afterCondition(
     args.after && [
       ["received_at", this.literal(args.after.receivedAt.toISOString())],
@@ -286,9 +302,41 @@ LIMIT ${pageSize}`;
   }
 
   /**
+   * [from, to) の GUILD_CREATE のうち全員の状態の一覧として読めるものを、presences とともに重複を除いて読む SQL を
+   * 作る。
+   */
+  // Large の guild では Discord が presences を一部の user に絞りうるので、載っていない user を offline とみなせない。
+  // Presences の無い GUILD_CREATE（unavailable の guild）には一覧が無い。どちらも読まず、区間をそろえない。
+  private guildSnapshotsQuery(args: {
+    from: Date;
+    to: Date;
+    after: { receivedAt: Date; sessionId: string; seq: number | null } | undefined;
+  }) {
+    return `${this.rankedUpdatesQuery({ ...args, type: "GUILD_CREATE" })}
+SELECT received_at, session_id, seq, json_get_json(payload, 'presences') AS presences
+FROM ranked_updates
+WHERE (seq IS NULL OR dispatch_copy = 1)
+  AND json_get_bool(payload, 'large') = false
+  AND json_get_array(payload, 'presences') IS NOT NULL
+  ${this.afterCondition(
+    args.after && [
+      ["received_at", this.literal(args.after.receivedAt.toISOString())],
+      ["session_id", this.literal(args.after.sessionId)],
+      ["COALESCE(seq, -1)", String(args.after.seq ?? -1)],
+    ],
+  )}
+ORDER BY received_at, session_id, COALESCE(seq, -1)
+LIMIT ${pageSize}`;
+  }
+
+  /**
    * 集計の時間窓に入る dispatch を、同じ session_id・seq で受信時刻の早い順に並べる SQL を作る。
    */
-  private rankedUpdatesQuery(args: { from: Date; to: Date }) {
+  private rankedUpdatesQuery(args: {
+    from: Date;
+    to: Date;
+    type: "PRESENCE_UPDATE" | "GUILD_CREATE";
+  }) {
     const from = this.literal(args.from.toISOString());
     // __ingest_ts の日 partition を絞る。過去の再送元は別の partition にあり得るので、候補側だけを絞る。
     const ingestFrom = this.literal(new Date(args.from.getTime() - 3_600_000).toISOString());
@@ -297,15 +345,14 @@ LIMIT ${pageSize}`;
   SELECT user_id, received_at, session_id, seq, payload,
     ROW_NUMBER() OVER (PARTITION BY session_id, seq ORDER BY received_at) AS dispatch_copy
   FROM discord.events_v1 AS candidate
-  WHERE type = 'PRESENCE_UPDATE'
+  WHERE type = ${this.literal(args.type)}
     AND __ingest_ts >= ${ingestFrom}
     AND received_at >= ${from}
     AND received_at < ${this.literal(args.to.toISOString())}
-    AND user_id IS NOT NULL
     AND NOT EXISTS (
       SELECT 1
       FROM discord.events_v1 AS earlier
-      WHERE earlier.type = 'PRESENCE_UPDATE'
+      WHERE earlier.type = ${this.literal(args.type)}
         AND earlier.received_at < ${from}
         AND earlier.session_id = candidate.session_id
         AND earlier.seq = candidate.seq
@@ -372,6 +419,43 @@ LIMIT ${pageSize}`;
       throw new Error(`The row ${JSON.stringify(row)} cannot be read as a presence update`);
     }
     return { userId, receivedAt: new Date(receivedAt), status, sessionId, seq };
+  }
+
+  /**
+   * GUILD_CREATE の 1 行を、presences の 1 人ずつを PRESENCE_UPDATE の 1 行と同じ列にして read で読んだ一覧に
+   * 読む。列が欠けているか型が違えば throw する。
+   */
+  private guildSnapshot<T>(args: { row: unknown; read: (row: unknown) => T }) {
+    const receivedAt = this.field({ value: args.row, key: "received_at" });
+    const sessionId = this.field({ value: args.row, key: "session_id" });
+    const seq = this.field({ value: args.row, key: "seq" }) ?? null;
+    const json = this.field({ value: args.row, key: "presences" });
+    // Basin SQL は json_get_json の値を JSON の文字列で返す。
+    const presences: unknown = typeof json === "string" ? JSON.parse(json) : json;
+
+    if (
+      Number.isNaN(Date.parse(String(receivedAt))) ||
+      typeof sessionId !== "string" ||
+      (seq !== null && typeof seq !== "number") ||
+      !Array.isArray(presences)
+    ) {
+      throw new Error(`The row ${JSON.stringify(args.row)} cannot be read as a guild snapshot`);
+    }
+    return {
+      receivedAt: new Date(Date.parse(String(receivedAt))),
+      sessionId,
+      seq,
+      updates: presences.map((presence: unknown) =>
+        args.read({
+          user_id: this.field({ value: this.field({ value: presence, key: "user" }), key: "id" }),
+          received_at: receivedAt,
+          status: this.field({ value: presence, key: "status" }),
+          session_id: sessionId,
+          seq,
+          payload: presence,
+        }),
+      ),
+    };
   }
 
   /**

@@ -1,17 +1,17 @@
-import type { PresenceUpdate } from "../../client/basin-sql-client";
+import type { GuildSnapshot, PresenceUpdate } from "../../client/basin-sql-client";
 import type { PresenceInterval } from "./types";
 
 import { orderBySeq } from "../../utils/order-by-seq";
 
 /**
- * Presence の変化を、状態が変わった時刻で切った区間につなぐ。
+ * Presence の変化を、変化が届いた時刻で切った区間につなぐ。
  */
 export class PresenceIntervalService {
   /**
-   * [from, to) の presence の変化を、from で閉じた各 user の区間から順につなぎ、書く区間を返す。from で閉じた
-   * 区間が続くなら、同じ開始時刻で終了時刻を延ばした区間として返す。
+   * [from, to) の presence の変化と、つなぎ直したときの全員の状態を、from で閉じた各 user の区間から順につなぎ、
+   * 書く区間を返す。from で閉じた区間が続くなら、同じ開始時刻で終了時刻を延ばした区間として返す。
    * 1. From で閉じた区間は、event が無ければその状態のまま続いているとみなして開いておく
-   * 2. 変化を時刻の順にたどり、状態が変われば開いている区間を閉じて新しい区間を開く
+   * 2. 変化と全員の状態を時刻の順にたどり、状態が変われば開いている区間を閉じて新しい区間を開く
    * 3. 開いている区間を to で閉じる
    */
   public connect(args: {
@@ -19,18 +19,25 @@ export class PresenceIntervalService {
     to: Date;
     closedAtFrom: PresenceInterval[];
     updates: PresenceUpdate[];
+    snapshots: GuildSnapshot<PresenceUpdate>[];
   }) {
     const closed: PresenceInterval[] = [];
 
     // Step 1: From で閉じた区間は、event が無ければその状態のまま続いているとみなして開いておく
     const open = new Map(args.closedAtFrom.map((interval) => [interval.userId, interval]));
 
-    // Step 2: 変化を時刻の順にたどり、状態が変われば開いている区間を閉じて新しい区間を開く
-    const updates = orderBySeq(
-      args.updates.toSorted((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime()),
+    // Step 2: 変化と全員の状態を時刻の順にたどり、状態が変われば開いている区間を閉じて新しい区間を開く
+    const events = orderBySeq(
+      [...args.updates, ...args.snapshots].toSorted(
+        (a, b) => a.receivedAt.getTime() - b.receivedAt.getTime(),
+      ),
     );
-    for (const update of updates) {
-      this.apply({ open, closed, update });
+    for (const event of events) {
+      const updates =
+        "updates" in event ? this.snapshotUpdates({ open, snapshot: event }) : [event];
+      for (const update of updates) {
+        this.apply({ open, closed, update });
+      }
     }
 
     // Step 3: 開いている区間を to で閉じる
@@ -38,6 +45,29 @@ export class PresenceIntervalService {
       closed.push({ ...interval, endedAt: args.to });
     }
     return closed;
+  }
+
+  /**
+   * つなぎ直したときの全員の状態を、一覧に無い user を offline にする変化と、一覧の各 user の変化に開く。
+   */
+  // 止まっていた間の変化は届かないので、区間はつなぎ直した時刻でそろえる。
+  private snapshotUpdates(args: {
+    open: Map<string, PresenceInterval>;
+    snapshot: GuildSnapshot<PresenceUpdate>;
+  }) {
+    const listed = new Set(args.snapshot.updates.map((update) => update.userId));
+    return [
+      ...[...args.open.keys()]
+        .filter((userId) => !listed.has(userId))
+        .map((userId): PresenceUpdate => ({
+          userId,
+          receivedAt: args.snapshot.receivedAt,
+          status: "offline",
+          sessionId: args.snapshot.sessionId,
+          seq: args.snapshot.seq,
+        })),
+      ...args.snapshot.updates,
+    ];
   }
 
   /**

@@ -11,6 +11,17 @@ export interface PresenceUpdate {
   seq: number | null;
 }
 
+// つなぎ直したときの GUILD_CREATE が届けた、その時点の全員の状態。Discord は offline の user を presences に
+// 載せないので、updates に無い user は offline で、activity も無い。bot は 1 つの guild にしか入っていない
+// （GUILD_CREATE の id は 2026-12-08 時点で 1 種類）ので、guild を分けずにこの一覧を全員とみなす。
+export interface GuildSnapshot<T> {
+  receivedAt: Date;
+  sessionId: string;
+  seq: number | null;
+  // Presences の 1 人ずつを、同じ時刻・dispatch の変化として読んだもの。
+  updates: T[];
+}
+
 // 1 つの PRESENCE_UPDATE の時点で遊んでいたゲーム（activities の type 0）。key は application_id、無ければ name。
 export interface Game {
   key: string;
