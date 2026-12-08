@@ -6,4 +6,5 @@ export {
   listeningIntervals,
   presenceIntervals,
   streamingIntervals,
+  watchingIntervals,
 } from "./schema";

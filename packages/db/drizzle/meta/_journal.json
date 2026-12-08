@@ -50,6 +50,13 @@
       "when": 1796614369606,
       "tag": "0006_create_competing_intervals",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796716617908,
+      "tag": "0007_create_watching_intervals",
+      "breakpoints": true
     }
   ]
 }
