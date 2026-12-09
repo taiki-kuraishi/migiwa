@@ -3,7 +3,7 @@ variable "account_id" {
   type        = string
 }
 
-# 手で発行し（provider の token は token を作れない）、Secrets Manager に
+# 手で発行し（provider の token は token を作れない）、Parameter Store に
 # MIGIWA_CLOUDFLARE_SINK_TOKEN として保存する。`fnox exec` が TF_VAR_sink_token として export する。
 # token はその bucket に scope されるので、token ができる前に bucket と catalog を -target で apply
 # できるよう null を許す。
@@ -14,32 +14,53 @@ variable "sink_token" {
   type        = string
   sensitive   = true
   default     = null
+
+  # infra/aws は parameter を仮の値で作るので、`fnox set` を忘れても値は null にならない。
+  validation {
+    condition     = var.sink_token != "set with fnox set"
+    error_message = "MIGIWA_CLOUDFLARE_SINK_TOKEN still holds the infra/aws placeholder; store the token with fnox set."
+  }
 }
 
-# Secrets Manager に MIGIWA_DISCORD_BOT_TOKEN として保存し、`fnox exec` が TF_VAR_discord_bot_token として
+# Parameter Store に MIGIWA_DISCORD_BOT_TOKEN として保存し、`fnox exec` が TF_VAR_discord_bot_token として
 # export する。cloudflare_secrets_store_secret の value は write-only ではないので、この値は state（S3）に
 # 平文で残る。
 variable "discord_bot_token" {
   description = "Discord bot token the bot Worker reads through its Secrets Store binding."
   type        = string
   sensitive   = true
+
+  validation {
+    condition     = var.discord_bot_token != "set with fnox set"
+    error_message = "MIGIWA_DISCORD_BOT_TOKEN still holds the infra/aws placeholder; store the token with fnox set."
+  }
 }
 
-# personal の repo の Terraform（cloudflare_account_token）が発行し、personal の state → fnox → Secrets Manager の
+# personal の repo の Terraform（cloudflare_account_token）が発行し、personal の state → fnox → Parameter Store の
 # MIGIWA_CLOUDFLARE_BASIN_SQL_TOKEN に渡す。`fnox exec` が TF_VAR_basin_sql_token として export する。value は
 # state（S3）に平文で残る。
 variable "basin_sql_token" {
   description = "Read-only token (Data Catalog Read + Bucket Item Read on migiwa-events + Basin SQL Read) the aggregator Worker queries Basin SQL with."
   type        = string
   sensitive   = true
+
+  validation {
+    condition     = var.basin_sql_token != "set with fnox set"
+    error_message = "MIGIWA_CLOUDFLARE_BASIN_SQL_TOKEN still holds the infra/aws placeholder; store the token with fnox set."
+  }
 }
 
-# Secrets Manager の MIGIWA_TURSO_AUTH_TOKEN（packages/db の migrate と同じ token）を、`fnox exec` が
+# Parameter Store の MIGIWA_TURSO_AUTH_TOKEN（packages/db の migrate と同じ token）を、`fnox exec` が
 # TF_VAR_turso_auth_token として export する。value は state（S3）に平文で残る。
 variable "turso_auth_token" {
   description = "Turso auth token the aggregator Worker writes the migiwa-aggregates database with."
   type        = string
   sensitive   = true
+
+  validation {
+    condition     = var.turso_auth_token != "set with fnox set"
+    error_message = "MIGIWA_TURSO_AUTH_TOKEN still holds the infra/aws placeholder; store the token with fnox set."
+  }
 }
 
 # bot と集計の Worker はこれらを名前で参照するので、deploy ごとの入力にせず固定する。
