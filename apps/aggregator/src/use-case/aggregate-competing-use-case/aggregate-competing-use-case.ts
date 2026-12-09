@@ -8,7 +8,6 @@ import type { CompetingIntervalService } from "../../service/competing-interval-
 
 import { transaction } from "../../libs/db";
 import { pendingRange } from "../../utils/pending-range";
-import { AggregationRunConflictError } from "../aggregate-presence-use-case";
 import { runName } from "./constants";
 
 /**
@@ -82,20 +81,13 @@ export class AggregateCompetingUseCase {
         db: this.db,
         run: async (tx) =>
           Result.gen(async function* () {
-            const advanced = yield* await this.runs.advance({
+            // 読んだ値から進められなければ、ほかの実行が先に書いたので全体を取り消す
+            yield* await this.runs.advance({
               tx,
               name: runName,
               from: run?.processedUntil,
               to: range.to,
             });
-
-            if (advanced === undefined) {
-              return Result.err(
-                new AggregationRunConflictError({
-                  message: `Another run already aggregated competitions from ${range.from.toISOString()}`,
-                }),
-              );
-            }
 
             yield* await this.intervals.upsert({ tx, intervals });
 

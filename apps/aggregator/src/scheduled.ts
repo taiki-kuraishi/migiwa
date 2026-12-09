@@ -3,7 +3,10 @@ import { Result } from "better-result";
 import { BasinSqlClient } from "./client/basin-sql-client";
 import { SecretClient } from "./client/secret-client";
 import { createDb } from "./libs/db";
-import { AggregationRunRepository } from "./repository/aggregation-run-repository";
+import {
+  AggregationRunConflictError,
+  AggregationRunRepository,
+} from "./repository/aggregation-run-repository";
 import { CompetingIntervalRepository } from "./repository/competing-interval-repository";
 import { CustomStatusIntervalRepository } from "./repository/custom-status-interval-repository";
 import { GameIntervalRepository } from "./repository/game-interval-repository";
@@ -22,10 +25,7 @@ import { AggregateCompetingUseCase } from "./use-case/aggregate-competing-use-ca
 import { AggregateCustomStatusUseCase } from "./use-case/aggregate-custom-status-use-case";
 import { AggregateGameUseCase } from "./use-case/aggregate-game-use-case";
 import { AggregateListeningUseCase } from "./use-case/aggregate-listening-use-case";
-import {
-  AggregatePresenceUseCase,
-  AggregationRunConflictError,
-} from "./use-case/aggregate-presence-use-case";
+import { AggregatePresenceUseCase } from "./use-case/aggregate-presence-use-case";
 import { AggregateStreamingUseCase } from "./use-case/aggregate-streaming-use-case";
 import { AggregateWatchingUseCase } from "./use-case/aggregate-watching-use-case";
 

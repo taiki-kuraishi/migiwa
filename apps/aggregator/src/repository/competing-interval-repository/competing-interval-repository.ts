@@ -40,6 +40,8 @@ export class CompetingIntervalRepository {
    * 区間を書く。同じ user・大会・開始時刻の区間が既にあれば、終了時刻だけを延ばす。
    */
   public async upsert(args: { tx: Tx; intervals: (typeof competingIntervals.$inferInsert)[] }) {
+    // 列 started_at・ended_at は ms の整数で持つ（schema の timestamp_ms）。JSON にすると Date は文字列になるので
+    // 先に変える。
     const intervals = args.intervals.map((interval) => ({
       ...interval,
       startedAt: interval.startedAt.getTime(),

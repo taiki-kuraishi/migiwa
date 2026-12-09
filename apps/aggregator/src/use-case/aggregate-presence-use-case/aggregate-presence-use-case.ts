@@ -9,7 +9,6 @@ import type { PresenceIntervalService } from "../../service/presence-interval-se
 import { transaction } from "../../libs/db";
 import { pendingRange } from "../../utils/pending-range";
 import { runName } from "./constants";
-import { AggregationRunConflictError } from "./errors";
 
 /**
  * Basin の PRESENCE_UPDATE と GUILD_CREATE を時間単位で集計し、各 user が各状態でいた区間を Turso に書く。
@@ -82,20 +81,12 @@ export class AggregatePresenceUseCase {
         run: async (tx) =>
           Result.gen(async function* () {
             // 読んだ値から進められなければ、ほかの実行が先に書いたので全体を取り消す
-            const advanced = yield* await this.runs.advance({
+            yield* await this.runs.advance({
               tx,
               name: runName,
               from: run?.processedUntil,
               to: range.to,
             });
-
-            if (advanced === undefined) {
-              return Result.err(
-                new AggregationRunConflictError({
-                  message: `Another run already aggregated presence from ${range.from.toISOString()}`,
-                }),
-              );
-            }
 
             // 新しい区間を作り、続いている区間の終了時刻を延ばす
             yield* await this.intervals.upsert({ tx, intervals });
