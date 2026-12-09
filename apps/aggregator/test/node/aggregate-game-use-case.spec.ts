@@ -204,6 +204,41 @@ describe("AggregateGameUseCase", () => {
     expect(await db.query.aggregationRuns.findMany()).toStrictEqual([]);
   });
 
+  test("集計の途中でほかの実行が同じ時間を書いたら、何も書かずに AggregationRunConflictError を返す", async () => {
+    // Arrange
+    const db = await createTestDb({ onTestFinished });
+    const now = new Date("2026-10-19T01:30:00Z");
+    let overlapped = false;
+    basin.use(
+      guildCreatesHandler([]),
+      http.post(endpoint, async () => {
+        // 最初の実行が処理済みの上限時刻を読んだ後、書く前に、重なった cron が同じ時間を集計し終える。
+        if (!overlapped) {
+          overlapped = true;
+          await createUseCase(db).execute({ now, delayMinutes: 15 });
+        }
+        return rows([{ received_at: "2026-10-19T00:10:00.000Z", activities: [valorantRich] }]);
+      }),
+    );
+
+    // Act
+    const result = await createUseCase(db).execute({ now, delayMinutes: 15 });
+
+    // Assert
+    expect(result).toMatchObject({ error: { _tag: "AggregationRunConflictError" } });
+    expect(await db.query.gameIntervals.findMany()).toStrictEqual([
+      {
+        userId: "alice",
+        gameKey: "1443350165678198935",
+        applicationId: "1443350165678198935",
+        officialGameId: "700136079562375258",
+        name: "VALORANT",
+        startedAt: new Date("2026-10-19T00:10:00Z"),
+        endedAt: new Date("2026-10-19T01:00:00Z"),
+      },
+    ]);
+  });
+
   test("つなぎ直したときの GUILD_CREATE に載っている user の区間は切らずに続け、載っていない user の区間は閉じる", async () => {
     // Arrange
     const db = await createTestDb({ onTestFinished });
