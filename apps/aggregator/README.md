@@ -33,9 +33,9 @@ database of `@migiwa/db` on an hourly cron.
 - A user's last state is their intervals that ended at the previous `processed_until`. If the run
   starts in the same status (or still playing the same game, listening to the same track,
   streaming the same channel and game, showing the same custom status, competing in the same
-  competition, or watching the same title), that interval's `ended_at` is extended instead of
-  adding a row; a user with no such interval starts at their first event. Each run closes the open
-  intervals at its end.
+  competition, or watching the same title on the same application), that interval's `ended_at` is
+  extended instead of adding a row; a user with no such interval starts at their first event. Each
+  run closes the open intervals at its end.
 - The same status arriving again (from several servers, or with only an activity change) continues
   the interval, and duplicate dispatches (`session_id`, `seq`) are dropped.
 - Each aggregation writes its intervals and `processed_until` in one transaction that commits only
