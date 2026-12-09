@@ -11,6 +11,11 @@
 set -eu
 
 : "${CLOUDFLARE_MAINTENANCE_TOKEN:?run under fnox exec}"
+# infra/aws は parameter を仮の値で作るので、`fnox set` を忘れても値は空にならない。
+if [ "$CLOUDFLARE_MAINTENANCE_TOKEN" = "set with fnox set" ]; then
+  echo "MIGIWA_CLOUDFLARE_MAINTENANCE_TOKEN still holds the infra/aws placeholder; store the token with fnox set" >&2
+  exit 1
+fi
 terraform=${TERRAFORM:-terraform}
 wrangler=${WRANGLER:-bunx wrangler}
 
