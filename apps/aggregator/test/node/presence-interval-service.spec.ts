@@ -23,6 +23,7 @@ describe("PresenceIntervalService の connect", () => {
         },
       ],
       updates: [],
+      snapshots: [],
     });
 
     // Assert
@@ -61,6 +62,7 @@ describe("PresenceIntervalService の connect", () => {
           seq: null,
         },
       ],
+      snapshots: [],
     });
 
     // Assert
@@ -112,6 +114,7 @@ describe("PresenceIntervalService の connect", () => {
           seq: null,
         },
       ],
+      snapshots: [],
     });
 
     // Assert
@@ -158,6 +161,7 @@ describe("PresenceIntervalService の connect", () => {
         { userId: "alice", receivedAt: at, status: "offline", sessionId: "session", seq: 6 },
         { userId: "alice", receivedAt: at, status: "online", sessionId: "session", seq: 5 },
       ],
+      snapshots: [],
     });
 
     // Assert
@@ -182,6 +186,7 @@ describe("PresenceIntervalService の connect", () => {
         { userId: "bob", receivedAt: at, status: "online", sessionId: "b", seq: 1 },
         { userId: "alice", receivedAt: at, status: "online", sessionId: "a", seq: 5 },
       ],
+      snapshots: [],
     });
 
     // Assert
@@ -225,6 +230,7 @@ describe("PresenceIntervalService の connect", () => {
           seq: null,
         },
       ],
+      snapshots: [],
     });
 
     // Assert
@@ -241,6 +247,54 @@ describe("PresenceIntervalService の connect", () => {
         startedAt: new Date("2026-10-19T00:50:00Z"),
         endedAt: to,
       },
+    ]);
+  });
+
+  test("つなぎ直したときの一覧に載っている user の状態が変わっていれば、一覧を受けた時刻で区間を切る", () => {
+    // Arrange
+    const service = new PresenceIntervalService();
+    const reconnectedAt = new Date("2026-10-19T00:30:00Z");
+
+    // Act
+    const intervals = service.connect({
+      from,
+      to,
+      closedAtFrom: [
+        {
+          userId: "alice",
+          status: "idle",
+          startedAt: new Date("2026-10-18T23:10:00Z"),
+          endedAt: from,
+        },
+      ],
+      updates: [],
+      snapshots: [
+        {
+          receivedAt: reconnectedAt,
+          sessionId: "reconnected",
+          seq: 2,
+          updates: [
+            {
+              userId: "alice",
+              receivedAt: reconnectedAt,
+              status: "online",
+              sessionId: "reconnected",
+              seq: 2,
+            },
+          ],
+        },
+      ],
+    });
+
+    // Assert
+    expect(intervals).toStrictEqual([
+      {
+        userId: "alice",
+        status: "idle",
+        startedAt: new Date("2026-10-18T23:10:00Z"),
+        endedAt: reconnectedAt,
+      },
+      { userId: "alice", status: "online", startedAt: reconnectedAt, endedAt: to },
     ]);
   });
 });
