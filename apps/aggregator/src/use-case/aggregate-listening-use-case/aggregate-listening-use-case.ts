@@ -7,8 +7,8 @@ import type { ListeningIntervalRepository } from "../../repository/listening-int
 import type { ListeningIntervalService } from "../../service/listening-interval-service";
 
 import { transaction } from "../../libs/db";
+import { AggregationRunConflictError } from "../../repository/aggregation-run-repository";
 import { pendingRange } from "../../utils/pending-range";
-import { AggregationRunConflictError } from "../aggregate-presence-use-case";
 import { runName } from "./constants";
 
 /**

@@ -7,9 +7,9 @@ import type { PresenceIntervalRepository } from "../../repository/presence-inter
 import type { PresenceIntervalService } from "../../service/presence-interval-service";
 
 import { transaction } from "../../libs/db";
+import { AggregationRunConflictError } from "../../repository/aggregation-run-repository";
 import { pendingRange } from "../../utils/pending-range";
 import { runName } from "./constants";
-import { AggregationRunConflictError } from "./errors";
 
 /**
  * Basin の PRESENCE_UPDATE と GUILD_CREATE を時間単位で集計し、各 user が各状態でいた区間を Turso に書く。

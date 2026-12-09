@@ -7,8 +7,8 @@ import type { WatchingIntervalRepository } from "../../repository/watching-inter
 import type { WatchingIntervalService } from "../../service/watching-interval-service";
 
 import { transaction } from "../../libs/db";
+import { AggregationRunConflictError } from "../../repository/aggregation-run-repository";
 import { pendingRange } from "../../utils/pending-range";
-import { AggregationRunConflictError } from "../aggregate-presence-use-case";
 import { runName } from "./constants";
 
 /**

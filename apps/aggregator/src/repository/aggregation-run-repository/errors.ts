@@ -4,3 +4,7 @@ export class AggregationRunQueryError extends TaggedError("AggregationRunQueryEr
   cause: unknown;
   message: string;
 }> {}
+
+export class AggregationRunConflictError extends TaggedError("AggregationRunConflictError")<{
+  message: string;
+}> {}

@@ -7,8 +7,8 @@ import type { StreamingIntervalRepository } from "../../repository/streaming-int
 import type { StreamingIntervalService } from "../../service/streaming-interval-service";
 
 import { transaction } from "../../libs/db";
+import { AggregationRunConflictError } from "../../repository/aggregation-run-repository";
 import { pendingRange } from "../../utils/pending-range";
-import { AggregationRunConflictError } from "../aggregate-presence-use-case";
 import { runName } from "./constants";
 
 /**
