@@ -10,6 +10,7 @@ import { AggregationRunRepository } from "../../src/repository/aggregation-run-r
 import { WatchingIntervalRepository } from "../../src/repository/watching-interval-repository";
 import { WatchingIntervalService } from "../../src/service/watching-interval-service";
 import { AggregateWatchingUseCase } from "../../src/use-case/aggregate-watching-use-case";
+import { guildCreatesHandler } from "./basin";
 import { createTestDb } from "./db";
 
 const endpoint =
@@ -72,6 +73,7 @@ describe("AggregateWatchingUseCase", () => {
     // Arrange
     const db = await createTestDb({ onTestFinished });
     basin.use(
+      guildCreatesHandler([]),
       http.post(endpoint, () =>
         rows([
           { received_at: "2026-10-19T00:10:00.000Z", activities: [episode1, valorant] },
@@ -80,7 +82,10 @@ describe("AggregateWatchingUseCase", () => {
       ),
     );
     await createUseCase(db).execute({ now: new Date("2026-10-19T01:30:00Z"), delayMinutes: 15 });
-    basin.use(http.post(endpoint, () => rows([])));
+    basin.use(
+      guildCreatesHandler([]),
+      http.post(endpoint, () => rows([])),
+    );
 
     // Act
     const result = await createUseCase(db).execute({
@@ -153,6 +158,7 @@ describe("AggregateWatchingUseCase", () => {
         ('alice', '2026-10-19T00:30:00.000Z', 'session', 1, '{"activities":[${JSON.stringify(party)}]}');
     `);
     basin.use(
+      guildCreatesHandler([]),
       http.post(endpoint, async ({ request }) => {
         const body = await request.json();
 
@@ -186,12 +192,14 @@ describe("AggregateWatchingUseCase", () => {
     // Arrange
     const db = await createTestDb({ onTestFinished });
     basin.use(
+      guildCreatesHandler([]),
       http.post(endpoint, () =>
         rows([{ received_at: "2026-10-19T00:10:00.000Z", activities: [party] }]),
       ),
     );
     await createUseCase(db).execute({ now: new Date("2026-10-19T01:30:00Z"), delayMinutes: 15 });
     basin.use(
+      guildCreatesHandler([]),
       http.post(endpoint, () =>
         HttpResponse.json(
           { success: false, errors: [{ code: 1, message: "down" }] },
@@ -222,6 +230,43 @@ describe("AggregateWatchingUseCase", () => {
     ]);
     expect(await db.query.aggregationRuns.findMany()).toMatchObject([
       { name: "watching_intervals", processedUntil: new Date("2026-10-19T01:00:00Z") },
+    ]);
+  });
+
+  test("つなぎ直したときの GUILD_CREATE に載っている user の区間は切らずに続け、載っていない user の区間は閉じる", async () => {
+    // Arrange
+    const db = await createTestDb({ onTestFinished });
+    basin.use(
+      guildCreatesHandler([
+        {
+          receivedAt: "2026-10-19T00:20:00.000Z",
+          presences: [{ user: { id: "alice" }, status: "online", activities: [episode1] }],
+        },
+        {
+          receivedAt: "2026-10-19T00:40:00.000Z",
+          presences: [{ user: { id: "bob" }, status: "online", activities: [] }],
+        },
+      ]),
+      http.post(endpoint, () =>
+        rows([{ received_at: "2026-10-19T00:10:00.000Z", activities: [episode1] }]),
+      ),
+    );
+
+    // Act
+    await createUseCase(db).execute({ now: new Date("2026-10-19T01:30:00Z"), delayMinutes: 15 });
+
+    // Assert
+    expect(await db.query.watchingIntervals.findMany()).toStrictEqual([
+      {
+        userId: "alice",
+        watchingKey: '["880218394199220334","Episode 1"]',
+        applicationId: "880218394199220334",
+        name: "YouTube",
+        details: "Episode 1",
+        state: "Channel",
+        startedAt: new Date("2026-10-19T00:10:00Z"),
+        endedAt: new Date("2026-10-19T00:40:00Z"),
+      },
     ]);
   });
 });

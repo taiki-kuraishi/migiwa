@@ -37,6 +37,7 @@ describe("StreamingIntervalService の connect", () => {
         update("2026-10-19T00:30:00Z", [{ ...twitch, details: "雑談" }], 1),
         update("2026-10-19T00:40:00Z", [], 2),
       ],
+      snapshots: [],
     });
 
     // Assert
@@ -72,6 +73,7 @@ describe("StreamingIntervalService の connect", () => {
       to,
       closedAtFrom: [{ ...interval, endedAt: from }],
       updates: [update("2026-10-19T00:01:00Z", [twitch], 0)],
+      snapshots: [],
     });
 
     // Assert

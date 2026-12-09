@@ -39,6 +39,7 @@ describe("ListeningIntervalService の connect", () => {
         update("2026-10-19T00:13:00Z", [next], 1),
         update("2026-10-19T00:16:00Z", [], 2),
       ],
+      snapshots: [],
     });
 
     // Assert
@@ -88,6 +89,7 @@ describe("ListeningIntervalService の connect", () => {
         },
       ],
       updates: [update("2026-10-19T00:01:00Z", [royal])],
+      snapshots: [],
     });
 
     // Assert

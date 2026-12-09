@@ -9,6 +9,7 @@ import { AggregationRunRepository } from "../../src/repository/aggregation-run-r
 import { ListeningIntervalRepository } from "../../src/repository/listening-interval-repository";
 import { ListeningIntervalService } from "../../src/service/listening-interval-service";
 import { AggregateListeningUseCase } from "../../src/use-case/aggregate-listening-use-case";
+import { guildCreatesHandler } from "./basin";
 import { createTestDb } from "./db";
 
 const endpoint =
@@ -72,6 +73,7 @@ describe("AggregateListeningUseCase", () => {
     // Arrange
     const db = await createTestDb({ onTestFinished });
     basin.use(
+      guildCreatesHandler([]),
       http.post(endpoint, () =>
         rows([
           { received_at: "2026-10-19T00:10:00.000Z", activities: [royal, valorant] },
@@ -80,7 +82,10 @@ describe("AggregateListeningUseCase", () => {
       ),
     );
     await createUseCase(db).execute({ now: new Date("2026-10-19T01:30:00Z"), delayMinutes: 15 });
-    basin.use(http.post(endpoint, () => rows([])));
+    basin.use(
+      guildCreatesHandler([]),
+      http.post(endpoint, () => rows([])),
+    );
 
     // Act
     const result = await createUseCase(db).execute({
@@ -123,5 +128,42 @@ describe("AggregateListeningUseCase", () => {
         where: (t, { eq }) => eq(t.name, "listening_intervals"),
       }),
     ).toMatchObject({ processedUntil: new Date("2026-10-19T02:00:00Z") });
+  });
+
+  test("つなぎ直したときの GUILD_CREATE に載っている user の区間は切らずに続け、載っていない user の区間は閉じる", async () => {
+    // Arrange
+    const db = await createTestDb({ onTestFinished });
+    basin.use(
+      guildCreatesHandler([
+        {
+          receivedAt: "2026-10-19T00:20:00.000Z",
+          presences: [{ user: { id: "alice" }, status: "online", activities: [royal] }],
+        },
+        {
+          receivedAt: "2026-10-19T00:40:00.000Z",
+          presences: [{ user: { id: "bob" }, status: "online", activities: [] }],
+        },
+      ]),
+      http.post(endpoint, () =>
+        rows([{ received_at: "2026-10-19T00:10:00.000Z", activities: [royal] }]),
+      ),
+    );
+
+    // Act
+    await createUseCase(db).execute({ now: new Date("2026-10-19T01:30:00Z"), delayMinutes: 15 });
+
+    // Assert
+    expect(await db.query.listeningIntervals.findMany()).toStrictEqual([
+      {
+        userId: "alice",
+        listeningKey: "5uBLK8BWV6PN3KZPUhuSzu",
+        syncId: "5uBLK8BWV6PN3KZPUhuSzu",
+        name: "Spotify",
+        details: "MONTAGEM ROYAL",
+        state: "NUEKI; Mc Menor Do Alvorada",
+        startedAt: new Date("2026-10-19T00:10:00Z"),
+        endedAt: new Date("2026-10-19T00:40:00Z"),
+      },
+    ]);
   });
 });

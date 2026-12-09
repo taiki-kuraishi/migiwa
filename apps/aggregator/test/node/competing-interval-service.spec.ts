@@ -39,6 +39,7 @@ describe("CompetingIntervalService の connect", () => {
         },
       ],
       updates: [update("2026-10-19T00:10:00Z", [arena]), update("2026-10-19T00:20:00Z", [], 1)],
+      snapshots: [],
     });
 
     // Assert
@@ -68,6 +69,7 @@ describe("CompetingIntervalService の connect", () => {
         update("2026-10-19T00:20:00Z", [{ ...arena, name: "Arena Finals" }, ladder], 1),
         update("2026-10-19T00:30:00Z", [ladder], 2),
       ],
+      snapshots: [],
     });
 
     // Assert
@@ -101,6 +103,7 @@ describe("CompetingIntervalService の connect", () => {
       to,
       closedAtFrom: [],
       updates: [update("2026-10-19T00:10:00Z", [], 2), update("2026-10-19T00:10:00Z", [arena], 1)],
+      snapshots: [],
     });
 
     // Assert

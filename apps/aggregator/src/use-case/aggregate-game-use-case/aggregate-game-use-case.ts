@@ -12,7 +12,8 @@ import { AggregationRunConflictError } from "../aggregate-presence-use-case";
 import { runName } from "./constants";
 
 /**
- * Basin の PRESENCE_UPDATE の activities を時間単位で集計し、各 user が各ゲームを遊んでいた区間を Turso に書く。
+ * Basin の PRESENCE_UPDATE と GUILD_CREATE の activities を時間単位で集計し、
+ * 各 user が各ゲームを遊んでいた区間を Turso に書く。
  */
 export class AggregateGameUseCase {
   private readonly db: Db;
@@ -45,9 +46,10 @@ export class AggregateGameUseCase {
    * 1. 処理済みの上限時刻を読む
    * 2. まだ集計していない時間を決める。集計してよい時刻まで済んでいれば undefined を返す
    * 3. その時間に遊んでいたゲームの変化を読む
-   * 4. 前回の処理済みの上限時刻で閉じた区間（各 user が遊んでいた最後のゲーム）を読む
-   * 5. 閉じた区間から変化をつなぎ、書く区間を出す
-   * 6. 処理済みの上限時刻を進め、区間を書いて、集計した範囲を返す
+   * 4. その時間に bot がつなぎ直したときの、全員の activities を読む
+   * 5. 前回の処理済みの上限時刻で閉じた区間（各 user が遊んでいた最後のゲーム）を読む
+   * 6. 閉じた区間から変化と全員の activities をつなぎ、書く区間を出す
+   * 7. 処理済みの上限時刻を進め、区間を書いて、集計した範囲を返す
    */
   public async execute(args: { now: Date; delayMinutes: number }) {
     return Result.gen(async function* () {
@@ -64,13 +66,16 @@ export class AggregateGameUseCase {
       // Step 3: その時間に遊んでいたゲームの変化を読む
       const updates = yield* await this.basin.findGameUpdates(range);
 
-      // Step 4: 前回の処理済みの上限時刻で閉じた区間（各 user が遊んでいた最後のゲーム）を読む
+      // Step 4: その時間に bot がつなぎ直したときの、全員の activities を読む
+      const snapshots = yield* await this.basin.findGameSnapshots(range);
+
+      // Step 5: 前回の処理済みの上限時刻で閉じた区間（各 user が遊んでいた最後のゲーム）を読む
       const closedAtFrom = yield* await this.intervals.findEndingAt({ endedAt: range.from });
 
-      // Step 5: 閉じた区間から変化をつなぎ、書く区間を出す
-      const intervals = this.games.connect({ ...range, closedAtFrom, updates });
+      // Step 6: 閉じた区間から変化と全員の activities をつなぎ、書く区間を出す
+      const intervals = this.games.connect({ ...range, closedAtFrom, updates, snapshots });
 
-      // Step 6: 処理済みの上限時刻を進め、区間を書いて、集計した範囲を返す
+      // Step 7: 処理済みの上限時刻を進め、区間を書いて、集計した範囲を返す
       // Cron の重なりや手動の実行で同じ時間を二重に書かないよう、2 つを 1 つの transaction で書き、
       // 処理済みの上限時刻が読んだ値のままのときだけ確定する。
       yield* await transaction({
