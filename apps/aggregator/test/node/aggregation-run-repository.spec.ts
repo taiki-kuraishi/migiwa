@@ -77,7 +77,7 @@ describe("集計の実行記録の repository", () => {
     });
   });
 
-  test("ほかの実行が先に進めていると、advance は何も書かず undefined を返す", async () => {
+  test("ほかの実行が先に進めていると、advance は何も書かず AggregationRunConflictError を返す", async () => {
     // Arrange
     const db = await createTestDb({ onTestFinished });
     const repository = new AggregationRunRepository({ db });
@@ -105,7 +105,7 @@ describe("集計の実行記録の repository", () => {
     });
 
     // Assert
-    expect(advanced.unwrap()).toBeUndefined();
+    expect(advanced).toMatchObject({ error: { _tag: "AggregationRunConflictError" } });
   });
 
   test("一度も実行していない集計名を findByName すると undefined を返す", async () => {

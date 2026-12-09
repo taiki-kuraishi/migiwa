@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 
 import type { Db, Tx } from "../../libs/db";
 
-import { AggregationRunQueryError } from "./errors";
+import { AggregationRunConflictError, AggregationRunQueryError } from "./errors";
 
 /**
  * 集計ごとの実行記録（どの時刻までの event を集計し終えたか）を読み書きする。
@@ -38,7 +38,9 @@ export class AggregationRunRepository {
 
   /**
    * 処理済みの上限時刻が from のときだけ to に進め、進めた行を返す。from が undefined なら、まだ実行記録が
-   * 無いときだけ作る。ほかの実行が先に進めていれば何も書かず undefined を返す。
+   * 無いときだけ作る。
+   * 1. 処理済みの上限時刻を、読んだ値のままのときだけ進める
+   * 2. ほかの実行が先に進めていれば、何も書かず AggregationRunConflictError を返す
    */
   public async advance(args: { tx: Tx; name: string; from: Date | undefined; to: Date }) {
     // 読んだ後に値が変わっていれば更新しない（compare-and-set）。同じ時間を二重に足さないため。読んだ時に
@@ -47,23 +49,36 @@ export class AggregationRunRepository {
     if (args.from !== undefined) {
       unchanged = eq(aggregationRuns.processedUntil, args.from);
     }
-    return Result.tryPromise({
-      try: async () =>
-        args.tx
-          .insert(aggregationRuns)
-          .values({ name: args.name, processedUntil: args.to })
-          .onConflictDoUpdate({
-            target: aggregationRuns.name,
-            set: { processedUntil: args.to },
-            setWhere: unchanged,
-          })
-          .returning()
-          .get(),
-      catch: (cause) =>
-        new AggregationRunQueryError({
-          cause,
-          message: `Failed to advance the aggregation run ${args.name}`,
-        }),
+    return Result.gen(async function* () {
+      // Step 1: 処理済みの上限時刻を、読んだ値のままのときだけ進める
+      const advanced = yield* await Result.tryPromise({
+        try: async () =>
+          args.tx
+            .insert(aggregationRuns)
+            .values({ name: args.name, processedUntil: args.to })
+            .onConflictDoUpdate({
+              target: aggregationRuns.name,
+              set: { processedUntil: args.to },
+              setWhere: unchanged,
+            })
+            .returning()
+            .get(),
+        catch: (cause) =>
+          new AggregationRunQueryError({
+            cause,
+            message: `Failed to advance the aggregation run ${args.name}`,
+          }),
+      });
+
+      // Step 2: ほかの実行が先に進めていれば、何も書かず AggregationRunConflictError を返す
+      if (advanced === undefined) {
+        return Result.err(
+          new AggregationRunConflictError({
+            message: `Another run already aggregated ${args.name} from ${args.from?.toISOString() ?? "the first run"}`,
+          }),
+        );
+      }
+      return Result.ok(advanced);
     });
   }
 }
