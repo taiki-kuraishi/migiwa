@@ -276,12 +276,15 @@ describe("AggregateWatchingUseCase", () => {
     basin.use(
       guildCreatesHandler([]),
       http.post(endpoint, async () => {
-        // 最初の実行が処理済みの上限時刻を読んだ後、書く前に、重なった cron が同じ時間を集計し終える。
-        if (!overlapped) {
-          overlapped = true;
-          await createUseCase(db).execute({ now, delayMinutes: 15 });
+        if (overlapped) {
+          return rows([{ received_at: "2026-10-19T00:10:00.000Z", activities: [party] }]);
         }
-        return rows([{ received_at: "2026-10-19T00:10:00.000Z", activities: [party] }]);
+
+        // 最初の実行が処理済みの上限時刻を読んだ後、書く前に、重なった cron が同じ時間を集計し終える。
+        overlapped = true;
+        await createUseCase(db).execute({ now, delayMinutes: 15 });
+        // 最初の実行が書いたら区間が残るよう、重なった cron と違う activity を返す。
+        return rows([{ received_at: "2026-10-19T00:20:00.000Z", activities: [episode1] }]);
       }),
     );
 

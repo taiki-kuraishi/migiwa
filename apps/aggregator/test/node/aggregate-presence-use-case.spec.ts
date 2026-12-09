@@ -211,14 +211,17 @@ describe("AggregatePresenceUseCase", () => {
     basin.use(
       guildCreatesHandler([]),
       http.post(endpoint, async () => {
-        // 最初の実行が処理済みの上限時刻を読んだ後、書く前に、重なった cron が同じ時間を集計し終える。
-        if (!overlapped) {
-          overlapped = true;
-          await createUseCase(db).execute({ now, delayMinutes: 15 });
+        if (overlapped) {
+          return rows([
+            { user_id: "alice", received_at: "2026-10-19T00:20:00.000Z", status: "idle" },
+          ]);
         }
-        return rows([
-          { user_id: "alice", received_at: "2026-10-19T00:20:00.000Z", status: "idle" },
-        ]);
+
+        // 最初の実行が処理済みの上限時刻を読んだ後、書く前に、重なった cron が同じ時間を集計し終える。
+        overlapped = true;
+        await createUseCase(db).execute({ now, delayMinutes: 15 });
+        // 最初の実行が書いたら区間が変わるよう、重なった cron と違う変化を返す。
+        return rows([{ user_id: "alice", received_at: "2026-10-19T00:30:00.000Z", status: "dnd" }]);
       }),
     );
 
