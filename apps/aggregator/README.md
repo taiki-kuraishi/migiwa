@@ -46,7 +46,7 @@ database of `@migiwa/db` on an hourly cron.
 
 - `BASIN_SQL_TOKEN` (secret `migiwa-basin-sql-token`): a read-only token with Data Catalog Read,
   Bucket Item Read on `migiwa-events`, and Basin SQL Read. Apply `infra/aws` (it creates the
-  Secrets Manager secret `MIGIWA_CLOUDFLARE_BASIN_SQL_TOKEN`), store the token there with
+  Parameter Store parameter `MIGIWA_CLOUDFLARE_BASIN_SQL_TOKEN`), store the token there with
   `fnox set`, then apply `infra/cloudflare`.
 - `TURSO_AUTH_TOKEN` (secret `migiwa-turso-auth-token`): `MIGIWA_TURSO_AUTH_TOKEN`, put in the
   Secrets Store by `infra/cloudflare`.
