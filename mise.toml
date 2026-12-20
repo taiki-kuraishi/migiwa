@@ -1,5 +1,5 @@
 [tools]
-bun = "1.4.3"
+bun = "1.5.0"
 cloudflare-cf = "0.15.0"
 fnox = "v1.52.0"
 lefthook = "2.3.1"
