@@ -11,7 +11,7 @@
       "@discordjs/rest": "2.6.3",
       "@libsql/client": "0.18.0",
       "@msw/cloudflare": "0.2.0",
-      "@types/bun": "1.4.3",
+      "@types/bun": "1.5.0",
       "@types/node": "26.6.5",
       "better-result": "3.0.1",
       "discord-api-types": "0.38.56",
