@@ -1,7 +1,7 @@
 [tools]
 bun = "1.5.0"
 cloudflare-cf = "0.15.0"
-fnox = "v1.52.0"
+fnox = "v1.54.0"
 lefthook = "2.3.1"
 node = "26.15.0"
 terraform = "1.17.2"
