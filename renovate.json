@@ -9,7 +9,7 @@
   "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": { "enabled": true },
   "lockFileMaintenance": { "enabled": true, "automerge": true },
-  "constraints": { "bun": "1.4.3" },
+  "constraints": { "bun": "1.5.0" },
   "packageRules": [
     {
       "description": "Merge everything except major automatically once CI passes. Patch is listed for the security patches that still open; the patch rule below skips the rest. Branches are only created on Mondays (top-level schedule); vulnerability alerts keep their own immediate schedule",
