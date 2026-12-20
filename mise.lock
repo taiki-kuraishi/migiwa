@@ -68,73 +68,73 @@ backend = "npm:cf"
 specifiers = ["0.15.0"]
 
 [[tools.fnox]]
-version = "1.52.0"
+version = "1.54.0"
 backend = "packslip:github.com/jdx/fnox"
-specifiers = ["v1.52.0"]
+specifiers = ["v1.54.0"]
 
 [tools.fnox."platforms.linux-arm64"]
-checksum = "sha256:e4b48902a3726b0c455a2ea24ad399b5591dbf33fdffef02e6aa1555da32b750"
-url = "https://github.com/jdx/fnox/releases/download/v1.52.0/fnox-aarch64-unknown-linux-gnu.tar.gz"
+checksum = "sha256:6f107f635092a8757dced7d473c6a746e947f2137717dc23d6414caa058e66b2"
+url = "https://github.com/jdx/fnox/releases/download/v1.54.0/fnox-aarch64-unknown-linux-gnu.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/fnox/.github/workflows/release.yml"
 repository_ids = { repository = "1078762196" }
 
 [tools.fnox."platforms.linux-arm64-musl"]
-checksum = "sha256:c5bda471091f56815648dff32d0d709a82e27ca5d6c9f5efa1741fc9c87b6432"
-url = "https://github.com/jdx/fnox/releases/download/v1.52.0/fnox-aarch64-unknown-linux-musl.tar.gz"
+checksum = "sha256:f9db4d0b97629a67346fa90a634226697fed6bfd21e3e109aa691ca5af6be750"
+url = "https://github.com/jdx/fnox/releases/download/v1.54.0/fnox-aarch64-unknown-linux-musl.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/fnox/.github/workflows/release.yml"
 repository_ids = { repository = "1078762196" }
 
 [tools.fnox."platforms.linux-x64"]
-checksum = "sha256:5263f0ce4cfdebc9f7461baddfd3ff1303f75395ec549f412872aa2d9966ee48"
-url = "https://github.com/jdx/fnox/releases/download/v1.52.0/fnox-x86_64-unknown-linux-gnu.tar.gz"
+checksum = "sha256:ce30a18f373b16e6a5eff53641fe223863589b13a5b572c6e12872cc8d33f9ce"
+url = "https://github.com/jdx/fnox/releases/download/v1.54.0/fnox-x86_64-unknown-linux-gnu.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/fnox/.github/workflows/release.yml"
 repository_ids = { repository = "1078762196" }
 
 [tools.fnox."platforms.linux-x64-baseline"]
-checksum = "sha256:5263f0ce4cfdebc9f7461baddfd3ff1303f75395ec549f412872aa2d9966ee48"
-url = "https://github.com/jdx/fnox/releases/download/v1.52.0/fnox-x86_64-unknown-linux-gnu.tar.gz"
+checksum = "sha256:ce30a18f373b16e6a5eff53641fe223863589b13a5b572c6e12872cc8d33f9ce"
+url = "https://github.com/jdx/fnox/releases/download/v1.54.0/fnox-x86_64-unknown-linux-gnu.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/fnox/.github/workflows/release.yml"
 repository_ids = { repository = "1078762196" }
 
 [tools.fnox."platforms.linux-x64-musl"]
-checksum = "sha256:9112520ca73f3a13edcdfd82f3b13a4b5b3a7a7dae230a293a729fe17662d91c"
-url = "https://github.com/jdx/fnox/releases/download/v1.52.0/fnox-x86_64-unknown-linux-musl.tar.gz"
+checksum = "sha256:a43f2e75566d591cba240662b1a1c165d0f57183e1e87df696408b5e35b8f238"
+url = "https://github.com/jdx/fnox/releases/download/v1.54.0/fnox-x86_64-unknown-linux-musl.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/fnox/.github/workflows/release.yml"
 repository_ids = { repository = "1078762196" }
 
 [tools.fnox."platforms.linux-x64-musl-baseline"]
-checksum = "sha256:9112520ca73f3a13edcdfd82f3b13a4b5b3a7a7dae230a293a729fe17662d91c"
-url = "https://github.com/jdx/fnox/releases/download/v1.52.0/fnox-x86_64-unknown-linux-musl.tar.gz"
+checksum = "sha256:a43f2e75566d591cba240662b1a1c165d0f57183e1e87df696408b5e35b8f238"
+url = "https://github.com/jdx/fnox/releases/download/v1.54.0/fnox-x86_64-unknown-linux-musl.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/fnox/.github/workflows/release.yml"
 repository_ids = { repository = "1078762196" }
 
 [tools.fnox."platforms.macos-arm64"]
-checksum = "sha256:f8fbacf2a5e932c2844c56144ca21749a15add92d44505cd1bf53ae6e675870f"
-url = "https://github.com/jdx/fnox/releases/download/v1.52.0/fnox-aarch64-apple-darwin.tar.gz"
+checksum = "sha256:6c15346867e441bf0e8cac2083e897b08c075f46ce9fb8162bad308e53b1521d"
+url = "https://github.com/jdx/fnox/releases/download/v1.54.0/fnox-aarch64-apple-darwin.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/fnox/.github/workflows/release.yml"
 repository_ids = { repository = "1078762196" }
 
 [tools.fnox."platforms.macos-x64"]
-checksum = "sha256:3770da01dc14564fa2b46fd989959873312a5bd1f1130f8708a1896a7e4f2888"
-url = "https://github.com/jdx/fnox/releases/download/v1.52.0/fnox-x86_64-apple-darwin.tar.gz"
+checksum = "sha256:3bfcee57166cd195b4985ee1284ce63fb61559aac2f29620bfaff7cd9487b903"
+url = "https://github.com/jdx/fnox/releases/download/v1.54.0/fnox-x86_64-apple-darwin.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/fnox/.github/workflows/release.yml"
 repository_ids = { repository = "1078762196" }
 
 [tools.fnox."platforms.macos-x64-baseline"]
-checksum = "sha256:3770da01dc14564fa2b46fd989959873312a5bd1f1130f8708a1896a7e4f2888"
-url = "https://github.com/jdx/fnox/releases/download/v1.52.0/fnox-x86_64-apple-darwin.tar.gz"
+checksum = "sha256:3bfcee57166cd195b4985ee1284ce63fb61559aac2f29620bfaff7cd9487b903"
+url = "https://github.com/jdx/fnox/releases/download/v1.54.0/fnox-x86_64-apple-darwin.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/fnox/.github/workflows/release.yml"
 repository_ids = { repository = "1078762196" }
 
 [tools.fnox."platforms.windows-x64"]
-checksum = "sha256:3fe6eff8d6dfbd48651a10077b8980fbe312220c7fcd41c3dc64883a1d1ae33f"
-url = "https://github.com/jdx/fnox/releases/download/v1.52.0/fnox-x86_64-pc-windows-msvc.zip"
+checksum = "sha256:f4cb992d97372db09c85be33f02484d576917ecd226abd87f7ab7bf2104ddbd8"
+url = "https://github.com/jdx/fnox/releases/download/v1.54.0/fnox-x86_64-pc-windows-msvc.zip"
 signer = "sigstore-oidc:https://github.com/jdx/fnox/.github/workflows/release.yml"
 repository_ids = { repository = "1078762196" }
 
 [tools.fnox."platforms.windows-x64-baseline"]
-checksum = "sha256:3fe6eff8d6dfbd48651a10077b8980fbe312220c7fcd41c3dc64883a1d1ae33f"
-url = "https://github.com/jdx/fnox/releases/download/v1.52.0/fnox-x86_64-pc-windows-msvc.zip"
+checksum = "sha256:f4cb992d97372db09c85be33f02484d576917ecd226abd87f7ab7bf2104ddbd8"
+url = "https://github.com/jdx/fnox/releases/download/v1.54.0/fnox-x86_64-pc-windows-msvc.zip"
 signer = "sigstore-oidc:https://github.com/jdx/fnox/.github/workflows/release.yml"
 repository_ids = { repository = "1078762196" }
 
