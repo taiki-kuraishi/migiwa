@@ -267,9 +267,6 @@ export class BasinSqlClient {
 
   /**
    * After より後ろの行を、最後のページまでたどって返す。
-   * 1. After より後ろの 1 ページを読む
-   * 2. pageSize 件に満たなければ最後のページなので、そのまま返す
-   * 3. ページの最後の行より後ろを読み、つなげて返す
    */
   // 自分を呼ぶので、戻り値の型を推論できない。
   private async findAllAfter<T>(args: {
@@ -277,69 +274,86 @@ export class BasinSqlClient {
     queryAfter: (after: T | undefined) => string;
     read: (row: unknown) => T;
   }): Promise<Result<T[], BasinSqlRequestError | BasinSqlResponseError>> {
-    return Result.gen(async function* () {
-      // Step 1: After より後ろの 1 ページを読む
-      const page = yield* await this.query({ query: args.queryAfter(args.after), read: args.read });
+    return Result.gen(() => this.findAllAfterSteps(args));
+  }
 
-      // Step 2: pageSize 件に満たなければ最後のページなので、そのまま返す
-      if (page.length < pageSize) {
-        return Result.ok(page);
-      }
+  /**
+   * ページをたどって行を読む。
+   * 1. After より後ろの 1 ページを読む
+   * 2. pageSize 件に満たなければ最後のページなので、そのまま返す
+   * 3. ページの最後の行より後ろを読み、つなげて返す
+   */
+  private async *findAllAfterSteps<T>(args: {
+    after: T | undefined;
+    queryAfter: (after: T | undefined) => string;
+    read: (row: unknown) => T;
+  }) {
+    // Step 1: After より後ろの 1 ページを読む
+    const page = yield* await this.query({ query: args.queryAfter(args.after), read: args.read });
 
-      // Step 3: ページの最後の行より後ろを読み、つなげて返す
-      const rest = yield* await this.findAllAfter({ ...args, after: page.at(-1) });
-      return Result.ok([...page, ...rest]);
-    }, this);
+    // Step 2: pageSize 件に満たなければ最後のページなので、そのまま返す
+    if (page.length < pageSize) {
+      return Result.ok(page);
+    }
+
+    // Step 3: ページの最後の行より後ろを読み、つなげて返す
+    const rest = yield* await this.findAllAfter({ ...args, after: page.at(-1) });
+    return Result.ok([...page, ...rest]);
   }
 
   /**
    * Query を 1 回送り、各行を read で読んだ配列を返す。
+   */
+  private async query<T>(args: { query: string; read: (row: unknown) => T }) {
+    return Result.gen(() => this.querySteps(args));
+  }
+
+  /**
+   * Basin SQL query を送り応答を読む。
    * 1. Query を送る。届かなければ BasinSqlRequestError を返す
    * 2. 成功の応答でなければ BasinSqlResponseError を返す
    * 3. 行を read で読み、読めない行があれば BasinSqlResponseError を返す
    */
-  private async query<T>(args: { query: string; read: (row: unknown) => T }) {
-    return Result.gen(async function* () {
-      // Step 1: Query を送る。届かなければ BasinSqlRequestError を返す
-      const response = yield* await Result.tryPromise({
-        try: async () =>
-          fetch(this.endpoint, {
-            method: "POST",
-            headers: { authorization: `Bearer ${this.token}`, "content-type": "application/json" },
-            body: JSON.stringify({ query: args.query }),
-            signal: AbortSignal.timeout(requestTimeout),
-          }),
-        catch: (cause) =>
-          new BasinSqlRequestError({ cause, message: "Failed to send the Basin SQL query" }),
-      });
+  private async *querySteps<T>(args: { query: string; read: (row: unknown) => T }) {
+    // Step 1: Query を送る。届かなければ BasinSqlRequestError を返す
+    const response = yield* await Result.tryPromise({
+      try: async () =>
+        fetch(this.endpoint, {
+          method: "POST",
+          headers: { authorization: `Bearer ${this.token}`, "content-type": "application/json" },
+          body: JSON.stringify({ query: args.query }),
+          signal: AbortSignal.timeout(requestTimeout),
+        }),
+      catch: (cause) =>
+        new BasinSqlRequestError({ cause, message: "Failed to send the Basin SQL query" }),
+    });
 
-      // Step 2: 成功の応答でなければ BasinSqlResponseError を返す
-      // 失敗の応答も JSON（{ success: false, errors }）で返るので、本文をそのまま message に残す。
-      const text = yield* await Result.tryPromise({
-        try: async () => response.text(),
-        catch: (cause) =>
-          new BasinSqlRequestError({ cause, message: "Failed to read the Basin SQL response" }),
-      });
+    // Step 2: 成功の応答でなければ BasinSqlResponseError を返す
+    // 失敗の応答も JSON（{ success: false, errors }）で返るので、本文をそのまま message に残す。
+    const text = yield* await Result.tryPromise({
+      try: async () => response.text(),
+      catch: (cause) =>
+        new BasinSqlRequestError({ cause, message: "Failed to read the Basin SQL response" }),
+    });
 
-      if (!response.ok) {
-        return Result.err(
-          new BasinSqlResponseError({
-            status: response.status,
-            message: `Basin SQL query failed: ${text}`,
-          }),
-        );
-      }
+    if (!response.ok) {
+      return Result.err(
+        new BasinSqlResponseError({
+          status: response.status,
+          message: `Basin SQL query failed: ${text}`,
+        }),
+      );
+    }
 
-      // Step 3: 行を read で読み、読めない行があれば BasinSqlResponseError を返す
-      return Result.try({
-        try: () => this.rows(JSON.parse(text)).map((row) => args.read(row)),
-        catch: (cause) =>
-          new BasinSqlResponseError({
-            status: response.status,
-            message: `Basin SQL returned an unreadable response: ${String(cause)}`,
-          }),
-      });
-    }, this);
+    // Step 3: 行を read で読み、読めない行があれば BasinSqlResponseError を返す
+    return Result.try({
+      try: () => this.rows(JSON.parse(text)).map((row) => args.read(row)),
+      catch: (cause) =>
+        new BasinSqlResponseError({
+          status: response.status,
+          message: `Basin SQL returned an unreadable response: ${String(cause)}`,
+        }),
+    });
   }
 
   /**
