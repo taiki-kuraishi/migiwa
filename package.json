@@ -17,7 +17,7 @@
       "discord-api-types": "0.38.56",
       "drizzle-kit": "0.31.10",
       "drizzle-orm": "0.45.2",
-      "hono": "4.13.16",
+      "hono": "4.13.26",
       "msw": "3.0.3",
       "oxfmt": "0.83.0",
       "oxlint": "1.99.0",
