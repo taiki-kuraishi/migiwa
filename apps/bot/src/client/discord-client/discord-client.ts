@@ -25,46 +25,56 @@ export class DiscordClient {
 
   /**
    * GET /applications/@me で application の flags を取る。
+   */
+  public async getCurrentApplication() {
+    return Result.gen(() => this.getCurrentApplicationSteps());
+  }
+
+  /**
+   * Application の flags を取り、数値でなければ DiscordResponseError を返す。
    * 1. Application を取る
    * 2. flags が数値でなければ DiscordResponseError を返す
    */
-  public async getCurrentApplication() {
-    return Result.gen(async function* () {
-      // Step 1: Application を取る
-      const body = yield* await this.get(Routes.currentApplication());
+  private async *getCurrentApplicationSteps() {
+    // Step 1: Application を取る
+    const body = yield* await this.get(Routes.currentApplication());
 
-      // Step 2: flags が数値でなければ DiscordResponseError を返す
-      const flags = this.field({ body, name: "flags" });
+    // Step 2: flags が数値でなければ DiscordResponseError を返す
+    const flags = this.field({ body, name: "flags" });
 
-      if (typeof flags !== "number") {
-        return Result.err(
-          new DiscordResponseError({ status: 200, message: "GET /applications/@me has no flags" }),
-        );
-      }
-      return Result.ok({ flags });
-    }, this);
+    if (typeof flags !== "number") {
+      return Result.err(
+        new DiscordResponseError({ status: 200, message: "GET /applications/@me has no flags" }),
+      );
+    }
+    return Result.ok({ flags });
   }
 
   /**
    * GET /gateway/bot で接続先の gateway URL を取る。
+   */
+  public async getGatewayBot() {
+    return Result.gen(() => this.getGatewayBotSteps());
+  }
+
+  /**
+   * Gateway の情報を取り、url が文字列でなければ DiscordResponseError を返す。
    * 1. Gateway の情報を取る
    * 2. url が文字列でなければ DiscordResponseError を返す
    */
-  public async getGatewayBot() {
-    return Result.gen(async function* () {
-      // Step 1: Gateway の情報を取る
-      const body = yield* await this.get(Routes.gatewayBot());
+  private async *getGatewayBotSteps() {
+    // Step 1: Gateway の情報を取る
+    const body = yield* await this.get(Routes.gatewayBot());
 
-      // Step 2: url が文字列でなければ DiscordResponseError を返す
-      const url = this.field({ body, name: "url" });
+    // Step 2: url が文字列でなければ DiscordResponseError を返す
+    const url = this.field({ body, name: "url" });
 
-      if (typeof url !== "string") {
-        return Result.err(
-          new DiscordResponseError({ status: 200, message: "GET /gateway/bot has no url" }),
-        );
-      }
-      return Result.ok({ url });
-    }, this);
+    if (typeof url !== "string") {
+      return Result.err(
+        new DiscordResponseError({ status: 200, message: "GET /gateway/bot has no url" }),
+      );
+    }
+    return Result.ok({ url });
   }
 
   /**

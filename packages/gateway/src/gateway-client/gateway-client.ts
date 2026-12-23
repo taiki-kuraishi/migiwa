@@ -413,32 +413,37 @@ export class GatewayClient {
 
   /**
    * Text frame を payload として読む。
+   */
+  private parse(text: string) {
+    return Result.gen(() => this.parseSteps(text));
+  }
+
+  /**
+   * Text frame を検証し、payload を返す。
    * 1. JSON として読めなければ GatewayPayloadParseError を返す
    * 2. 数値の op を持つ object でなければ GatewayPayloadParseError を返す
    * 3. payload を返す
    */
-  private parse(text: string) {
-    return Result.gen(function* () {
-      // Step 1: JSON として読めなければ GatewayPayloadParseError を返す
-      const value = yield* Result.try({
-        try: (): unknown => JSON.parse(text),
-        catch: (cause) =>
-          new GatewayPayloadParseError({ cause, message: "Gateway frame is not valid JSON" }),
-      });
+  private *parseSteps(text: string) {
+    // Step 1: JSON として読めなければ GatewayPayloadParseError を返す
+    const value = yield* Result.try({
+      try: (): unknown => JSON.parse(text),
+      catch: (cause) =>
+        new GatewayPayloadParseError({ cause, message: "Gateway frame is not valid JSON" }),
+    });
 
-      // Step 2: 数値の op を持つ object でなければ GatewayPayloadParseError を返す
-      if (!this.isPayload(value)) {
-        return Result.err(
-          new GatewayPayloadParseError({
-            cause: value,
-            message: "Gateway frame has no numeric op",
-          }),
-        );
-      }
+    // Step 2: 数値の op を持つ object でなければ GatewayPayloadParseError を返す
+    if (!this.isPayload(value)) {
+      return Result.err(
+        new GatewayPayloadParseError({
+          cause: value,
+          message: "Gateway frame has no numeric op",
+        }),
+      );
+    }
 
-      // Step 3: payload を返す
-      return Result.ok(value);
-    }, this);
+    // Step 3: payload を返す
+    return Result.ok(value);
   }
 
   /**
