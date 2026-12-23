@@ -42,6 +42,13 @@ export class AggregateListeningUseCase {
    * 処理済みの上限時刻から、now の delayMinutes 分前を時の頭に切り捨てた時刻までを集計し、集計した範囲を返す。
    * 集計してよい時刻まで済んでいれば undefined を返し、ほかの実行が先に進めていれば何も書かずに
    * AggregationRunConflictError を返す。
+   */
+  public async execute(args: { now: Date; delayMinutes: number }) {
+    return Result.gen(() => this.executeSteps(args));
+  }
+
+  /**
+   * 集計の処理手順を実行する。
    * 1. 処理済みの上限時刻を読む
    * 2. まだ集計していない時間を決める。集計してよい時刻まで済んでいれば undefined を返す
    * 3. その時間に聴いていた曲の変化を読む
@@ -50,51 +57,49 @@ export class AggregateListeningUseCase {
    * 6. 閉じた区間から変化と全員の activities をつなぎ、書く区間を出す
    * 7. 処理済みの上限時刻を進め、区間を書いて、集計した範囲を返す
    */
-  public async execute(args: { now: Date; delayMinutes: number }) {
-    return Result.gen(async function* () {
-      // Step 1: 処理済みの上限時刻を読む
-      const run = yield* await this.runs.findByName({ name: runName });
+  private async *executeSteps(args: { now: Date; delayMinutes: number }) {
+    // Step 1: 処理済みの上限時刻を読む
+    const run = yield* await this.runs.findByName({ name: runName });
 
-      // Step 2: まだ集計していない時間を決める。集計してよい時刻まで済んでいれば undefined を返す
-      const range = pendingRange({ ...args, processedUntil: run?.processedUntil });
+    // Step 2: まだ集計していない時間を決める。集計してよい時刻まで済んでいれば undefined を返す
+    const range = pendingRange({ ...args, processedUntil: run?.processedUntil });
 
-      if (range === undefined) {
-        return Result.ok(undefined);
-      }
+    if (range === undefined) {
+      return Result.ok(undefined);
+    }
 
-      // Step 3: その時間に聴いていた曲の変化を読む
-      const updates = yield* await this.basin.findListeningUpdates(range);
+    // Step 3: その時間に聴いていた曲の変化を読む
+    const updates = yield* await this.basin.findListeningUpdates(range);
 
-      // Step 4: その時間に bot がつなぎ直したときの、全員の activities を読む
-      const snapshots = yield* await this.basin.findListeningSnapshots(range);
+    // Step 4: その時間に bot がつなぎ直したときの、全員の activities を読む
+    const snapshots = yield* await this.basin.findListeningSnapshots(range);
 
-      // Step 5: 前回の処理済みの上限時刻で閉じた区間（各 user が聴いていた最後の曲）を読む
-      const closedAtFrom = yield* await this.intervals.findEndingAt({ endedAt: range.from });
+    // Step 5: 前回の処理済みの上限時刻で閉じた区間（各 user が聴いていた最後の曲）を読む
+    const closedAtFrom = yield* await this.intervals.findEndingAt({ endedAt: range.from });
 
-      // Step 6: 閉じた区間から変化と全員の activities をつなぎ、書く区間を出す
-      const intervals = this.listenings.connect({ ...range, closedAtFrom, updates, snapshots });
+    // Step 6: 閉じた区間から変化と全員の activities をつなぎ、書く区間を出す
+    const intervals = this.listenings.connect({ ...range, closedAtFrom, updates, snapshots });
 
-      // Step 7: 処理済みの上限時刻を進め、区間を書いて、集計した範囲を返す
-      // Cron の重なりや手動の実行で同じ時間を二重に書かないよう、2 つを 1 つの transaction で書き、
-      // 処理済みの上限時刻が読んだ値のままのときだけ確定する。
-      yield* await transaction({
-        db: this.db,
-        run: async (tx) =>
-          Result.gen(async function* () {
-            // 読んだ値から進められなければ、ほかの実行が先に書いたので全体を取り消す
-            yield* await this.runs.advance({
-              tx,
-              name: runName,
-              from: run?.processedUntil,
-              to: range.to,
-            });
+    // Step 7: 処理済みの上限時刻を進め、区間を書いて、集計した範囲を返す
+    // Cron の重なりや手動の実行で同じ時間を二重に書かないよう、2 つを 1 つの transaction で書き、
+    // 処理済みの上限時刻が読んだ値のままのときだけ確定する。
+    yield* await transaction({
+      db: this.db,
+      run: async (tx) =>
+        Result.gen(async function* () {
+          // 読んだ値から進められなければ、ほかの実行が先に書いたので全体を取り消す
+          yield* await this.runs.advance({
+            tx,
+            name: runName,
+            from: run?.processedUntil,
+            to: range.to,
+          });
 
-            yield* await this.intervals.upsert({ tx, intervals });
+          yield* await this.intervals.upsert({ tx, intervals });
 
-            return Result.ok(undefined);
-          }, this),
-      });
-      return Result.ok(range);
-    }, this);
+          return Result.ok(undefined);
+        }, this),
+    });
+    return Result.ok(range);
   }
 }

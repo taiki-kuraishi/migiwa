@@ -20,33 +20,38 @@ export class EventStreamClient {
 
   /**
    * Dispatch を 1 行の record にして stream に送る。
+   */
+  public async send(args: { receivedAt: number; event: DispatchEvent }) {
+    return Result.gen(() => this.sendSteps(args));
+  }
+
+  /**
+   * 必須の列を確認し、record を stream に送る。
    * 1. 必須の列が欠けていれば送らずに EventRecordInvalidError を返す
    * 2. Record を作って stream に送る。stream が拒めば EventSendError を返す
    */
-  public async send(args: { receivedAt: number; event: DispatchEvent }) {
-    return Result.gen(async function* () {
-      // Step 1: 必須の列が欠けていれば送らずに EventRecordInvalidError を返す
-      // Pipelines は schema に合わない record を受け取った後で黙って捨てるので、送る前に弾いてログに残す。
-      const missing = this.missingColumns(args);
+  private async *sendSteps(args: { receivedAt: number; event: DispatchEvent }) {
+    // Step 1: 必須の列が欠けていれば送らずに EventRecordInvalidError を返す
+    // Pipelines は schema に合わない record を受け取った後で黙って捨てるので、送る前に弾いてログに残す。
+    const missing = this.missingColumns(args);
 
-      if (missing.length > 0) {
-        return Result.err(
-          new EventRecordInvalidError({
-            columns: missing,
-            message: `Dispatch ${args.event.type} lacks required columns`,
-          }),
-        );
-      }
+    if (missing.length > 0) {
+      return Result.err(
+        new EventRecordInvalidError({
+          columns: missing,
+          message: `Dispatch ${args.event.type} lacks required columns`,
+        }),
+      );
+    }
 
-      // Step 2: Record を作って stream に送る。stream が拒めば EventSendError を返す
-      // 結果が出るまで待つ。遅い送信も後で受け付けられることがあり、待つのをやめると入ったかが分からなくなる。
-      yield* await Result.tryPromise({
-        try: async () => this.stream.send([this.toRecord(args)]),
-        catch: (cause) =>
-          new EventSendError({ cause, message: `Failed to send dispatch ${args.event.type}` }),
-      });
-      return Result.ok(undefined);
-    }, this);
+    // Step 2: Record を作って stream に送る。stream が拒めば EventSendError を返す
+    // 結果が出るまで待つ。遅い送信も後で受け付けられることがあり、待つのをやめると入ったかが分からなくなる。
+    yield* await Result.tryPromise({
+      try: async () => this.stream.send([this.toRecord(args)]),
+      catch: (cause) =>
+        new EventSendError({ cause, message: `Failed to send dispatch ${args.event.type}` }),
+    });
+    return Result.ok(undefined);
   }
 
   /**
